@@ -22,10 +22,18 @@ used on a Paperwhite 12 with firmware 5.20. It adds:
 
 See the [changelog](#changelog-this-fork).
 
-| | | | | |
-| --- | --- | --- | --- | --- |
-| <img src="docs/screenshots/player.png" width="160" alt="Player"> | <img src="docs/screenshots/up-next.png" width="160" alt="Up next"> | <img src="docs/screenshots/details-chapters.png" width="160" alt="Details with chapters"> | <img src="docs/screenshots/details-youtube.png" width="160" alt="Details with YouTube chapters"> | <img src="docs/screenshots/sleep.png" width="160" alt="Sleep timer"> |
-| Player with cover art and chapter line | Up next with episode art | Details: chapters from the MP3, current one highlighted | Details: chapters from YouTube (≈) | Sleep timer, incl. end of chapter |
+<table>
+<tr>
+<td align="center"><a href="docs/screenshots/player.png"><img src="docs/screenshots/player.png" width="250" alt="Player"></a><br><sub>Player with art and chapter line</sub></td>
+<td align="center"><a href="docs/screenshots/up-next.png"><img src="docs/screenshots/up-next.png" width="250" alt="Up next"></a><br><sub>Up next with episode art</sub></td>
+<td align="center"><a href="docs/screenshots/details-chapters.png"><img src="docs/screenshots/details-chapters.png" width="250" alt="Details with chapters"></a><br><sub>Details: chapters from the MP3</sub></td>
+</tr>
+<tr>
+<td align="center"><a href="docs/screenshots/details-youtube.png"><img src="docs/screenshots/details-youtube.png" width="250" alt="Details with YouTube chapters"></a><br><sub>Details: YouTube chapters (≈)</sub></td>
+<td align="center"><a href="docs/screenshots/sleep.png"><img src="docs/screenshots/sleep.png" width="250" alt="Sleep timer"></a><br><sub>Sleep timer</sub></td>
+<td></td>
+</tr>
+</table>
 
 > **Local build.** Versions are `0.6.25-easy.N`, installed by hand. KPM still
 > records it as 0.6.25, so `kpm upgrade` or `kpm install kpod` would replace
