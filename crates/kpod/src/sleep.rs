@@ -123,8 +123,9 @@ impl SleepTimer {
         self.mode = None;
     }
 
-    /// Drop a timer whose deadline passed while nothing was playing, so the
-    /// next play does not stop at once. True when it was dropped.
+    /// Drop a timer whose deadline passed while paused: nothing to stop and
+    /// no rewind, and the next play does not stop at once. A paused timer
+    /// keeps counting by the clock. True when it was dropped.
     pub fn expire(&mut self, now_ms: u64) -> bool {
         if let Some(SleepMode::Timer { deadline_ms, .. }) = self.mode {
             if deadline_ms <= now_ms {
@@ -251,6 +252,37 @@ mod tests {
         assert_eq!(t.tick(T0 + 60_000, 0), Tick::PLAY);
         t.set_end_of_episode();
         assert!(!t.expire(T0 + 99_000_000), "only timers expire");
+    }
+
+    #[test]
+    fn timer_keeps_counting_through_a_pause() {
+        let mut t = SleepTimer::default();
+        t.set_minutes(30, T0);
+        let deadline = t.view(false).deadline;
+        // Paused from minute 5 to minute 20: no ticks, nothing cancels it.
+        assert!(!t.expire(T0 + 20 * 60_000), "still running after the pause");
+        assert_eq!(t.view(false).deadline, deadline, "pause does not move it");
+        // Resumed: the fade starts 10 s before the original deadline.
+        assert_eq!(t.tick(T0 + 20 * 60_000, 0), Tick::PLAY);
+        assert!(t.tick(T0 + 30 * 60_000 - FADE_MS / 2, 0).gain < 1.0);
+        assert!(t.tick(T0 + 30 * 60_000, 0).stop);
+    }
+
+    #[test]
+    fn running_out_while_paused_just_clears_it() {
+        let mut t = SleepTimer::default();
+        t.set_minutes(1, T0);
+        assert!(t.expire(T0 + 61_000));
+        assert_eq!(
+            t.view(false),
+            SleepView::default(),
+            "button goes back to Sleep"
+        );
+        assert_eq!(
+            t.tick(T0 + 62_000, 0),
+            Tick::PLAY,
+            "next play is not stopped"
+        );
     }
 
     #[test]

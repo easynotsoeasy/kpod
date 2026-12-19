@@ -127,10 +127,20 @@ function renderSync(data) {
     btn.setAttribute("aria-label", btn.title);
 }
 
+/* A timer counts by the clock, paused or not; past its deadline it is off. */
+function sleepActive(data, nowMs) {
+    var sl = (data && data.sleep) || {};
+    if (sl.mode === "timer") {
+        return !!sl.deadline && sl.deadline * 1000 > nowMs;
+    }
+    return !!sl.mode;
+}
+
 /* Short sleep-timer label: "Sleep", "Sleep 23m", "Sleep: end", "Sleep: ch". */
 function sleepLabel(data, nowMs) {
     var sl = (data && data.sleep) || {};
-    if (sl.mode === "timer" && sl.deadline) {
+    if (!sleepActive(data, nowMs)) { return "Sleep"; }
+    if (sl.mode === "timer") {
         var left = Math.ceil((sl.deadline * 1000 - nowMs) / 60000);
         return "Sleep " + (left < 1 ? 1 : left) + "m";
     }
@@ -144,13 +154,14 @@ function renderSleep(data) {
     if (!btn) {
         return;
     }
-    var label = sleepLabel(data, new Date().getTime());
+    var now = new Date().getTime();
+    var label = sleepLabel(data, now);
     var html = '<span class="button-icon">&#xF186;</span> ' + label;
     if (kpodState.sleepLabel !== label) {
         kpodState.sleepLabel = label;
         btn.innerHTML = html;
     }
-    var on = !!(data.sleep && data.sleep.mode);
+    var on = sleepActive(data, now);
     btn.className = on ? "sleep on" : "sleep";
 }
 

@@ -324,8 +324,6 @@ pub(crate) fn dispatch(rx: Receiver<Op>) {
             }
             Op::PlayStop => {
                 *play_skip() = None;
-                super::sleep_timer().cancel();
-                super::publish_sleep();
                 set_status(|s| {
                     s.state = status::STATE_STOPPING.to_string();
                 });
@@ -403,11 +401,29 @@ fn seek_to(position: i64) {
     super::remember_progress(true);
 }
 
+/// Wake at the deadline and drop the timer if nothing is playing then.
+/// While playing, the playback loop fades and stops instead.
+fn clear_when_run_out_paused(minutes: u64) {
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(minutes * 60_000 + 500));
+        let playing = super::status_mutex()
+            .lock()
+            .map(|s| s.playing)
+            .unwrap_or(false);
+        if !playing && super::sleep_timer().expire(super::now_ms()) {
+            super::publish_sleep();
+            log_line(Path::new(LOG_PATH), "sleep timer ran out while paused");
+        }
+    });
+}
+
 fn set_sleep(minutes: Option<u64>, mode: &str) {
     let result = match (minutes, mode) {
         (Some(m), _) => {
-            super::sleep_timer().set_minutes(m.clamp(1, 600), super::now_ms());
-            Ok(format!("{} min", m.clamp(1, 600)))
+            let m = m.clamp(1, 600);
+            super::sleep_timer().set_minutes(m, super::now_ms());
+            clear_when_run_out_paused(m);
+            Ok(format!("{m} min"))
         }
         (None, "episode") => {
             super::sleep_timer().set_end_of_episode();
