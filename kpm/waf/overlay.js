@@ -472,7 +472,10 @@ function renderDetails() {
     if (doc.pubDate) { meta.push(fmtDate(doc.pubDate)); }
     if (doc.duration) { meta.push(fmtDuration(doc.duration)); }
     if (doc.chapters && doc.chapters.length) { meta.push(doc.chapters.length + " chapters"); }
-    var html = '<div class="details-head"><div class="details-title">' + esc(doc.title || "") + '</div>' +
+    var art = artSrc(doc.art);
+    var html = '<div class="details-head">' +
+        (art ? '<img class="details-art" alt="" src="' + esc(art) + '">' : '') +
+        '<div class="details-title">' + esc(doc.title || "") + '</div>' +
         '<div class="details-meta">' + (meta.join(" \u00b7 ") || "\u00a0") + '</div></div>';
     var i;
     html += '<div class="details-page">';

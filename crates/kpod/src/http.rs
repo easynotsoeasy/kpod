@@ -199,7 +199,7 @@ pub fn fetch_transcript(url: &str, max_bytes: usize) -> Result<TranscriptFetch, 
     }
 }
 
-/// Fetch a small text resource without buffering an unbounded response.
+/// Fetch a small resource without buffering an unbounded response.
 pub fn fetch_limited(url: &str, max_bytes: usize) -> Result<Vec<u8>, String> {
     let mut args = base_args();
     args.push("--max-filesize".into());
@@ -209,7 +209,7 @@ pub fn fetch_limited(url: &str, max_bytes: usize) -> Result<Vec<u8>, String> {
         return Err(stderr_tail(&out.stderr, url));
     }
     if out.stdout.len() > max_bytes {
-        return Err("transcript is too large".into());
+        return Err("response is too large".into());
     }
     Ok(out.stdout)
 }

@@ -9,6 +9,7 @@ use std::ffi::{c_char, c_int, c_void};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+pub mod art;
 pub mod bluetooth;
 pub mod catalog;
 pub mod chapters;
@@ -35,6 +36,10 @@ pub const EPISODES_ROOT: &str = "/mnt/us/kpod/episodes";
 pub const VAR_DIR: &str = "/mnt/us/kpod/var";
 /// Show notes, one file per episode (`notes::notes_path`).
 pub const NOTES_DIR: &str = "/mnt/us/kpod/var/notes";
+/// Cover-art thumbnails (`art`), the master copy.
+pub const ART_DIR: &str = "/mnt/us/kpod/var/art";
+/// Copy of `ART_DIR` the WAF loads as `art/<file>`.
+pub const WAF_ART_DIR: &str = "/var/local/mesquite/kpod/art";
 /// OPML subscription file. Created or appended when the user adds a show;
 /// an existing export is kept and only new feed URLs are inserted.
 pub const SUBSCRIPTIONS_OPML: &str = "/mnt/us/kpod/var/subscriptions.opml";

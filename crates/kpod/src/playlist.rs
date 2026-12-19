@@ -238,6 +238,8 @@ mod tests {
             transcript_url: None,
             transcript_type: None,
             chapters_url: None,
+            feed_image: None,
+            image: None,
         }
     }
 

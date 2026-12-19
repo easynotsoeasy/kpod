@@ -66,8 +66,20 @@ function renderChapterLine(data, item) {
     el.style.display = label ? "" : "none";
 }
 
+/* Cover art beside the player's title; the image only reloads on change. */
+function renderPlayerArt(item) {
+    var src = artSrc(item && item.art);
+    if (kpodState.artSrc === src) { return; }
+    kpodState.artSrc = src;
+    var img = byId("np-art");
+    var player = byId("player");
+    if (src) { img.src = src; }
+    player.className = src ? "player has-art" : "player";
+}
+
 function renderPlayer(data) {
     var item = currentItem(data);
+    renderPlayerArt(item);
     var titleEl = byId("np-title");
     var metaEl = byId("np-meta");
     var timeEl = byId("np-time");
@@ -249,6 +261,11 @@ function episodeRow(e, inPlaylist, playing, index, total) {
     }
     var html = '<div class="row' + (inPlaylist && e.current ? " current" : "") + '">';
     html += '<div class="buttons">' + actions + '</div>';
+    if (kpodState.showArt) {
+        var src = artSrc(e.art);
+        html += src ? '<img class="row-art" alt="" src="' + esc(src) + '">' :
+            '<span class="row-art"></span>';
+    }
     html += '<div class="row-title" title="' + esc(e.title) + '">' + esc(e.title) + '</div>';
     html += '<div class="row-meta">' + esc(e.feed) +
         (e.pubDate ? " \u00b7 " + fmtDate(e.pubDate) : "") +
@@ -296,7 +313,7 @@ function renderPlaylist(data) {
             html += episodeRow(slice[i], true, data.playing, start + i + 1, items.length);
         }
     }
-    list.innerHTML = html;
+    setListHtml(list, html);
     renderPager(byId("pl-pager"), kpodState.playlistPage, items.length ? pageCount : 0, "pl-prev", "pl-next");
 }
 
@@ -336,7 +353,7 @@ function renderExplore(data) {
             html += episodeRow(visible[i], false, false, 0, 0);
         }
     }
-    list.innerHTML = html;
+    setListHtml(list, html);
     var pager = byId("ex-pager");
     if (pager) {
         pager.innerHTML = total ? '<button type="button" data-nav="ex-page" title="Select page" aria-label="Page ' +
@@ -369,6 +386,7 @@ function explorePaging(data) {
 
 function render(data) {
     kpodState.lastData = data;
+    kpodState.showArt = !!data.showArt;
     setError(data.lastError ? esc(data.lastError) : "");
 
     var label = data.playing ? "playing" : data.state;

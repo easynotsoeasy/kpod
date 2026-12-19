@@ -14,6 +14,7 @@ use kpodd::{
     STATUS_DIR, STATUS_PATH,
 };
 
+mod art;
 mod bluetooth;
 mod buttons;
 mod details;
@@ -273,6 +274,7 @@ pub(super) fn initialize() {
         s.compact = cfg.compact;
         s.transcript_api = !cfg.transcript_api.trim().is_empty();
         s.queue_mode = !cfg.queue_url.trim().is_empty();
+        s.show_art = cfg.show_art;
     });
     let on_update = || write_status_file();
     sync::run_refresh(
@@ -301,6 +303,7 @@ pub(super) fn initialize() {
         details::load_current(&id);
     }
     publish_sleep();
+    art::refresh();
     log_line(Path::new(LOG_PATH), "daemon start");
     if !current_config().queue_url.is_empty() {
         worker::start_job(worker::Job::Sync);

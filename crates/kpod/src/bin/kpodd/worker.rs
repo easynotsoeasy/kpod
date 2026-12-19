@@ -177,6 +177,7 @@ fn run_download(id: &str) {
         });
     }
     publish();
+    super::art::refresh();
 }
 
 fn run_sync_job() {
@@ -203,6 +204,7 @@ fn run_sync_job() {
     if STOP.load(Ordering::SeqCst) {
         log_line(log_path, "sync stopped by user");
     }
+    super::art::refresh_after_sync();
 }
 
 pub(super) fn start_queue_update() {
@@ -337,6 +339,7 @@ fn run_job(job: Job) {
                         });
                         break;
                     }
+                    super::art::refresh();
                 }
                 log_line(log_path, &format!("play start: {} ({})", title, id));
                 super::report_playback(&id, true);

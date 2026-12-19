@@ -71,27 +71,26 @@ fn json_chapters(id: &str, url: &str) -> Vec<Chapter> {
 }
 
 fn id3_chapters(id: &str) -> Vec<Chapter> {
+    id3_tag(id)
+        .map(|tag| chapters::from_id3(&tag))
+        .unwrap_or_default()
+}
+
+/// The ID3v2 tag at the start of a downloaded episode's file.
+pub(super) fn id3_tag(id: &str) -> Option<Vec<u8>> {
     let path = {
         let cat = catalog_mutex().lock().unwrap_or_else(|p| p.into_inner());
         let idx = index_mutex().lock().unwrap_or_else(|p| p.into_inner());
         sync::find_playable(&cat, &idx, id).map(|(_, _, path)| path)
     };
-    let Some(mut file) = path.and_then(|p| File::open(p).ok()) else {
-        return Vec::new();
-    };
+    let mut file = File::open(path?).ok()?;
     let mut header = [0u8; 10];
-    if file.read_exact(&mut header).is_err() {
-        return Vec::new();
-    }
-    let Some(len) = chapters::id3_tag_len(&header).filter(|&n| n <= chapters::MAX_ID3_BYTES) else {
-        return Vec::new();
-    };
+    file.read_exact(&mut header).ok()?;
+    let len = chapters::id3_tag_len(&header).filter(|&n| n <= chapters::MAX_ID3_BYTES)?;
     let mut tag = header.to_vec();
     tag.resize(len, 0);
-    if file.read_exact(&mut tag[10..]).is_err() {
-        return Vec::new();
-    }
-    chapters::from_id3(&tag)
+    file.read_exact(&mut tag[10..]).ok()?;
+    Some(tag)
 }
 
 /// Load the chapters of `id` (the episode now current) into status.
@@ -188,6 +187,7 @@ fn build(id: &str) -> Result<serde_json::Value, String> {
         "chapters": list,
         "chaptersSource": source,
         "notes": notes_text,
+        "art": super::art::name_for(&ep),
     }))
 }
 

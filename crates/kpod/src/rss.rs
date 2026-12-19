@@ -36,6 +36,8 @@ pub struct Episode {
     pub notes: String,
     /// Podcasting 2.0 `<podcast:chapters url>` (raw; resolve with urljoin).
     pub chapters_url: Option<String>,
+    /// The item's own `<itunes:image href>` (raw; resolve with urljoin).
+    pub image: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -47,6 +49,9 @@ pub struct TranscriptLink {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Feed {
     pub title: String,
+    /// Show cover: `<itunes:image href>`, else `<image><url>` (Atom: `logo`,
+    /// else `icon`). Raw; resolve with urljoin.
+    pub image: Option<String>,
     pub episodes: Vec<Episode>,
 }
 
@@ -136,9 +141,20 @@ fn parse_rss(root: Node<'_, '_>) -> Result<Feed, String> {
                 first_ns(item, "summary", ITUNES_NS),
             ]),
             chapters_url: chapters_link(item),
+            image: itunes_image(item),
         });
     }
-    Ok(Feed { title, episodes })
+    let image = itunes_image(channel).or_else(|| {
+        first_named(channel, "image")
+            .and_then(|i| first_named(i, "url"))
+            .map(text_of)
+            .filter(|u| !u.is_empty())
+    });
+    Ok(Feed {
+        title,
+        image,
+        episodes,
+    })
 }
 
 fn parse_atom(root: Node<'_, '_>) -> Result<Feed, String> {
@@ -188,9 +204,24 @@ fn parse_atom(root: Node<'_, '_>) -> Result<Feed, String> {
                 first_ns(entry, "summary", ATOM_NS),
             ]),
             chapters_url: chapters_link(entry),
+            image: itunes_image(entry),
         });
     }
-    Ok(Feed { title, episodes })
+    let image = itunes_image(root).or_else(|| {
+        [
+            first_ns(root, "logo", ATOM_NS),
+            first_ns(root, "icon", ATOM_NS),
+        ]
+        .into_iter()
+        .flatten()
+        .map(text_of)
+        .find(|u| !u.is_empty())
+    });
+    Ok(Feed {
+        title,
+        image,
+        episodes,
+    })
 }
 
 /// Text of the first node that has any.
@@ -206,6 +237,14 @@ fn first_text(nodes: &[Option<Node<'_, '_>>]) -> String {
 fn chapters_link(node: Node<'_, '_>) -> Option<String> {
     first_ns(node, "chapters", PODCAST_NS)
         .and_then(|c| c.attribute("url"))
+        .map(str::trim)
+        .filter(|u| !u.is_empty())
+        .map(str::to_string)
+}
+
+fn itunes_image(node: Node<'_, '_>) -> Option<String> {
+    first_ns(node, "image", ITUNES_NS)
+        .and_then(|i| i.attribute("href"))
         .map(str::trim)
         .filter(|u| !u.is_empty())
         .map(str::to_string)
@@ -653,6 +692,26 @@ mod tests {
         assert_eq!(e.content_type, "audio/mpeg");
         assert_eq!(e.length, Some(5242880));
         assert_eq!(e.pub_date, Some(1672894800));
+    }
+
+    #[test]
+    fn parses_show_and_episode_images() {
+        let it = r#"xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd""#;
+        let rss = format!(
+            r#"<rss {it}><channel><title>S</title><image><url>plain.jpg</url></image><itunes:image href=" cover.jpg "/>
+            <item><title>A</title><enclosure url="a.mp3"/><itunes:image href="a.jpg"/></item>
+            <item><title>B</title><enclosure url="b.mp3"/></item></channel></rss>"#
+        );
+        let feed = parse_feed(&rss).unwrap();
+        assert_eq!(feed.image.as_deref(), Some("cover.jpg"));
+        assert_eq!(feed.episodes[0].image.as_deref(), Some("a.jpg"));
+        assert_eq!(feed.episodes[1].image, None);
+
+        let rss = "<rss><channel><image><url>plain.jpg</url></image></channel></rss>";
+        assert_eq!(parse_feed(rss).unwrap().image.as_deref(), Some("plain.jpg"));
+        let atom = r#"<feed xmlns="http://www.w3.org/2005/Atom"><icon>i.png</icon><logo>l.png</logo></feed>"#;
+        assert_eq!(parse_feed(atom).unwrap().image.as_deref(), Some("l.png"));
+        assert_eq!(parse_feed("<rss><channel/></rss>").unwrap().image, None);
     }
 
     #[test]

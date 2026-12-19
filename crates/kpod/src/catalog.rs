@@ -40,6 +40,12 @@ pub struct CatalogEpisode {
     /// Podcasting 2.0 chapters JSON, fetched when details or playback need it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chapters_url: Option<String>,
+    /// The show's cover image.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub feed_image: Option<String>,
+    /// The episode's own image, kept only when it differs from the cover.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
 }
 
 impl CatalogEpisode {
@@ -87,7 +93,21 @@ impl CatalogEpisode {
                 .map(|t| rss::urljoin(feed_url, &t.url)),
             transcript_type: ep.transcript.as_ref().map(|t| t.content_type.clone()),
             chapters_url: ep.chapters_url.as_ref().map(|u| rss::urljoin(feed_url, u)),
+            feed_image: None,
+            image: ep.image.as_ref().map(|u| rss::urljoin(feed_url, u)),
         }
+    }
+}
+
+/// Record the show cover on a feed's rows; an episode image equal to it is
+/// dropped so each row names only art it adds.
+pub fn attach_feed_image(eps: &mut [CatalogEpisode], feed_url: &str, cover: Option<&str>) {
+    let cover = cover.map(|u| rss::urljoin(feed_url, u));
+    for ep in eps {
+        if ep.image.is_some() && ep.image == cover {
+            ep.image = None;
+        }
+        ep.feed_image = cover.clone();
     }
 }
 
@@ -213,7 +233,31 @@ mod tests {
             transcript_url: None,
             transcript_type: None,
             chapters_url: None,
+            feed_image: None,
+            image: None,
         }
+    }
+
+    #[test]
+    fn show_cover_is_attached_and_duplicate_episode_art_dropped() {
+        let ep = |id: &str, image: Option<&str>| {
+            let mut e = super::tests::ep(id, "show", "Show", id, 1);
+            e.image = image.map(str::to_string);
+            e
+        };
+        let mut eps = vec![
+            ep("a", Some("https://x/cover.jpg")),
+            ep("b", Some("https://x/b.jpg")),
+            ep("c", None),
+        ];
+        attach_feed_image(&mut eps, "https://x/feed.xml", Some("cover.jpg"));
+        assert!(eps
+            .iter()
+            .all(|e| e.feed_image.as_deref() == Some("https://x/cover.jpg")));
+        assert_eq!(eps[0].image, None);
+        assert_eq!(eps[1].image.as_deref(), Some("https://x/b.jpg"));
+        attach_feed_image(&mut eps, "https://x/feed.xml", None);
+        assert_eq!(eps[2].feed_image, None);
     }
 
     #[test]
@@ -303,6 +347,7 @@ mod tests {
             show: None,
             notes: String::new(),
             chapters_url: None,
+            image: None,
         };
         let c = CatalogEpisode::from_rss(
             "Radio Lab",
@@ -336,6 +381,7 @@ mod tests {
             show: None,
             notes: String::new(),
             chapters_url: None,
+            image: None,
         };
         let row = CatalogEpisode::from_rss("feed", "Feed", "https://example.com/show.xml", &ep);
         assert_eq!(
@@ -363,6 +409,7 @@ mod tests {
             show: None,
             notes: String::new(),
             chapters_url: None,
+            image: None,
         };
         let second = rss::Episode {
             guid: Some("second".into()),

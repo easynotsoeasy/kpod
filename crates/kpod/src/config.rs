@@ -65,6 +65,9 @@ pub struct Config {
     /// Log extra detail (ignored headset commands).
     #[serde(default)]
     pub debug_log: bool,
+    /// Fetch cover art and show it in the player and lists.
+    #[serde(default = "default_true")]
+    pub show_art: bool,
 }
 
 impl Default for Config {
@@ -82,6 +85,7 @@ impl Default for Config {
             headset_controls: true,
             pause_on_disconnect: true,
             debug_log: false,
+            show_art: true,
         }
     }
 }
@@ -146,6 +150,7 @@ mod tests {
             headset_controls: false,
             pause_on_disconnect: false,
             debug_log: true,
+            show_art: false,
         };
         save(&path, &cfg).expect("save");
         assert_eq!(load(&path), cfg);
@@ -165,6 +170,7 @@ mod tests {
         assert!(load(&path).headset_controls, "headset controls default on");
         assert!(load(&path).pause_on_disconnect);
         assert!(!load(&path).debug_log);
+        assert!(load(&path).show_art, "cover art defaults on");
         let _ = fs::remove_dir_all(&dir);
     }
 }

@@ -62,9 +62,9 @@ downloads remain on the Kindle so switching back does not erase them.
 
 ## Listening
 
-The player shows the episode title, the current chapter (when the episode
-has chapters), the show name, a progress bar, and the played time next to
-the episode length.
+The player shows the show's cover art, the episode title, the current
+chapter (when the episode has chapters), the show name, a progress bar, and
+the played time next to the episode length.
 
 | Control | Action |
 | --- | --- |
@@ -85,6 +85,14 @@ at a time (the page buttons turn pages). Tap a chapter to play from it.
 Chapters come from the feed's chapter file, else chapter marks in the
 downloaded MP3, else timestamps in the show notes such as `(12:34) – Topic`.
 Show notes are saved during Sync, so tap Sync once after installing.
+
+Cover art is fetched during Sync: each show's cover, plus the episode's own
+image for queued and downloaded episodes that have one. A downloaded episode
+whose show has no cover uses the picture in its MP3. Each image is shrunk
+once to a small grayscale thumbnail in `/mnt/us/kpod/var/art/` (at most
+20 MB) and fetched again only when its address changes. Art shows in the
+player, small on Up next and Explore rows, and in Details; compact view
+hides the player's art.
 
 The line under the player is the transcript. It follows playback. The
 highlighted sentence is underlined. Feed transcripts (plain text, WebVTT,
@@ -152,6 +160,7 @@ The publisher also hosts the personal queue API and private RSS feed; see its
 | `headsetControls` | `true` | Earbud play/pause buttons control kpod. |
 | `pauseOnDisconnect` | `true` | Pause when the Bluetooth audio link drops. |
 | `debugLog` | `false` | Log extra detail, such as ignored earbud commands. |
+| `showArt` | `true` | Fetch and show cover art. Restart kpod after changing it. |
 
 ## Storage and upgrades
 

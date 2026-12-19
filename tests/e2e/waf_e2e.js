@@ -495,4 +495,37 @@ pages = context.splitNotes("x".repeat ? "x".repeat(25) : "xxxxxxxxxxxxxxxxxxxxxx
 assert.deepEqual(pages, ["xxxxxxxxxx", "xxxxxxxxxx", "xxxxx"], "long words are cut");
 assert(/\.details-page \{ height: 15em; overflow: hidden; \}/.test(fs.readFileSync("kpm/waf/style.css", "utf8")),
     "a fixed page height keeps the pager in place");
+
+function artData(showArt, art) {
+    return { state:"idle", playing:false, playPosition:0, currentId:"one", showArt:showArt, playlist:[{
+        id:"one", title:"Episode", feed:"Feed", duration:60, downloaded:true, playable:true, current:true, art:art
+    }, { id:"two", title:"Other", feed:"Feed", duration:60, downloaded:true, playable:true, current:false, art:"" }],
+    explore:{ items:[{ id:"ex9", title:"Explore", feed:"Feed", playable:true, art:"cafe000000000000.jpg" }],
+        total:1, offset:0, limit:5, feed:"", query:"" }, feeds:[] };
+}
+context.render(artData(true, "0123456789abcdef.jpg"));
+assert.equal(elements["np-art"].src, "art/0123456789abcdef.jpg", "player shows the current episode's art");
+assert.equal(elements.player.className, "player has-art");
+var rows = elements.playlist.innerHTML;
+assert(/<img class="row-art" alt="" src="art\/0123456789abcdef.jpg">/.test(rows), rows);
+assert(/<span class="row-art"><\/span>/.test(rows), "rows without art keep the title column aligned");
+assert(/src="art\/cafe000000000000.jpg"/.test(elements["explore-list"].innerHTML), "explore rows show art");
+elements.playlist.innerHTML = "stale";
+context.render(artData(true, "0123456789abcdef.jpg"));
+assert.equal(elements.playlist.innerHTML, "stale", "unchanged rows are not rebuilt");
+context.render(artData(false, "0123456789abcdef.jpg"));
+assert.equal(elements.player.className, "player", "showArt off hides the player art");
+assert(!/row-art/.test(elements.playlist.innerHTML), "showArt off drops row art");
+context.render(artData(true, ""));
+assert.equal(elements.player.className, "player", "no stored art, no image");
+var artCss = fs.readFileSync("kpm/waf/style.css", "utf8");
+assert(/\.compact \.has-art \.np-art \{ display: none; \}/.test(artCss), "compact view hides the player art");
+assert(/\.np-art \{ display: none;/.test(artCss), "the player image stays hidden until art arrives");
+assert(markup.indexOf('id="np-art"') < markup.indexOf('id="np-title"'), "art sits left of the title");
+context.render(artData(true, "0123456789abcdef.jpg"));
+context.showDetailsDoc({ id:"one", title:"Episode", feed:"Feed", chapters:[], notes:"", art:"0123456789abcdef.jpg" });
+assert(/<img class="details-art" alt="" src="art\/0123456789abcdef.jpg">/.test(elements["overlay-body"].innerHTML),
+    "details shows the episode art");
+context.closeOverlay();
+
 console.log("Kpod WAF E2E: script order, rendering, commands, paging, and overlays OK");

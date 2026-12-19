@@ -121,6 +121,7 @@ pub(crate) fn dispatch(rx: Receiver<Op>) {
                 publish();
                 if added {
                     super::prefetch_transcript(&id);
+                    super::art::refresh();
                 }
                 let already_on_disk = {
                     let idx = index_mutex().lock().unwrap_or_else(|p| p.into_inner());

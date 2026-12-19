@@ -183,6 +183,8 @@ fn merge_index_into_catalog(catalog: &mut Vec<CatalogEpisode>, index: &[IndexedE
             transcript_url: None,
             transcript_type: None,
             chapters_url: None,
+            feed_image: None,
+            image: None,
         });
     }
 }
@@ -223,7 +225,15 @@ fn playlist_item(
         playable,
         current: current_id == Some(id),
         has_transcript: c.and_then(|e| e.transcript_url.as_ref()).is_some(),
+        art: c.map(|e| art_name(e, true)).unwrap_or_default(),
     })
+}
+
+/// Thumbnail the WAF shows for a row (see `art::row_art`); `specific` when
+/// the episode is queued or downloaded.
+pub fn art_name(ep: &CatalogEpisode, specific: bool) -> String {
+    let dir = Path::new(crate::WAF_ART_DIR);
+    crate::art::row_art(ep, specific, |name| dir.join(name).is_file())
 }
 
 /// Rebuild playlist / explore / feeds on the shared status from in-memory state.
@@ -281,6 +291,10 @@ pub fn publish_views(
             has_transcript: e.transcript_url.is_some(),
             queue_state: String::new(),
             queue_error: String::new(),
+            art: art_name(
+                e,
+                in_playlist.contains(e.id.as_str()) || downloaded_ids.contains(e.id.as_str()),
+            ),
         })
         .collect();
 
@@ -552,6 +566,7 @@ pub fn run_sync(
             .iter()
             .map(|ep| CatalogEpisode::from_rss(&f.feed_id, &f.title, &f.spec.url, ep))
             .collect();
+        catalog::attach_feed_image(&mut eps, &f.spec.url, parsed.image.as_deref());
         if !cfg.queue_url.is_empty() {
             let downloaded = snapshot_index(index);
             for ep in &mut eps {
@@ -873,6 +888,8 @@ mod tests {
             transcript_url: None,
             transcript_type: None,
             chapters_url: None,
+            feed_image: None,
+            image: None,
         };
         let old = IndexedEpisode {
             id: "old".into(),
@@ -908,6 +925,8 @@ mod tests {
             transcript_url: None,
             transcript_type: None,
             chapters_url: None,
+            feed_image: None,
+            image: None,
         }
     }
 
@@ -1002,6 +1021,8 @@ mod tests {
             transcript_url: None,
             transcript_type: None,
             chapters_url: None,
+            feed_image: None,
+            image: None,
         }];
         let idx = vec![IndexedEpisode {
             id: "a".into(),

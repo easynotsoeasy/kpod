@@ -172,13 +172,13 @@ fn decode_text(body: &[u8]) -> String {
 
 /// Chapters from the ID3v2.3/2.4 CHAP frames in `tag` (the tag bytes from
 /// the start of the file). Empty when there are none.
-pub fn from_id3(tag: &[u8]) -> Vec<Chapter> {
-    let Some(len) = id3_tag_len(tag) else {
-        return Vec::new();
-    };
+/// The frame area of a v2.3/v2.4 tag (tag-level unsynchronisation undone,
+/// extended header skipped) and its major version.
+fn tag_frames(tag: &[u8]) -> Option<(Vec<u8>, u8)> {
+    let len = id3_tag_len(tag)?;
     let version = tag[3];
     if version != 3 && version != 4 {
-        return Vec::new();
+        return None;
     }
     let flags = tag[5];
     let end = len.min(tag.len());
@@ -194,11 +194,16 @@ pub fn from_id3(tag: &[u8]) -> Vec<Chapter> {
             4 + u32::from_be_bytes([body[0], body[1], body[2], body[3]]) as usize
         };
     }
-    let Some(data) = body.get(start..) else {
+    Some((body.get(start..)?.to_vec(), version))
+}
+
+/// Chapters from ID3v2.3/2.4 `CHAP` frames.
+pub fn from_id3(tag: &[u8]) -> Vec<Chapter> {
+    let Some((data, version)) = tag_frames(tag) else {
         return Vec::new();
     };
     let mut list = Vec::new();
-    for frame in frames(data, version) {
+    for frame in frames(&data, version) {
         if frame.id != b"CHAP" {
             continue;
         }
@@ -228,6 +233,46 @@ pub fn from_id3(tag: &[u8]) -> Vec<Chapter> {
         }
     }
     normalize(list)
+}
+
+/// Image bytes of the tag's `APIC` picture: the front cover (type 3) if
+/// there is one, else the first picture.
+pub fn picture_from_id3(tag: &[u8]) -> Option<Vec<u8>> {
+    let (data, version) = tag_frames(tag)?;
+    let mut first = None;
+    for frame in frames(&data, version) {
+        if frame.id != b"APIC" {
+            continue;
+        }
+        let b = &frame.body;
+        let (&enc, rest) = b.split_first()?;
+        let Some(mime_end) = rest.iter().position(|&x| x == 0) else {
+            continue;
+        };
+        let Some((&kind, rest)) = rest[mime_end + 1..].split_first() else {
+            continue;
+        };
+        // Description, terminated by 00 (Latin-1/UTF-8) or 00 00 (UTF-16).
+        let desc_end = if enc == 1 || enc == 2 {
+            (0..rest.len().saturating_sub(1))
+                .step_by(2)
+                .find(|&i| rest[i] == 0 && rest[i + 1] == 0)
+                .map(|i| i + 2)
+        } else {
+            rest.iter().position(|&x| x == 0).map(|i| i + 1)
+        };
+        let Some(image) = desc_end
+            .and_then(|i| rest.get(i..))
+            .filter(|d| !d.is_empty())
+        else {
+            continue;
+        };
+        if kind == 3 {
+            return Some(image.to_vec());
+        }
+        first.get_or_insert_with(|| image.to_vec());
+    }
+    first
 }
 
 #[cfg(test)]
@@ -292,6 +337,35 @@ mod tests {
         t.extend(body);
         t.extend(b"\xff\xfbaudio");
         t
+    }
+
+    fn apic(kind: u8, enc: u8, desc: &[u8], image: &[u8], v: u8) -> Vec<u8> {
+        let mut body = vec![enc];
+        body.extend(b"image/jpeg\0");
+        body.push(kind);
+        body.extend(desc);
+        body.extend(image);
+        frame(b"APIC", &body, v)
+    }
+
+    #[test]
+    fn picture_prefers_the_front_cover() {
+        let t = tag(
+            3,
+            &[
+                frame(b"TIT2", b"\0Title", 3),
+                apic(0, 0, b"other\0", b"\xff\xd8first", 3),
+                apic(3, 1, b"\xff\xfec\0\0\0", b"\xff\xd8cover", 3),
+            ],
+        );
+        assert_eq!(picture_from_id3(&t).unwrap(), b"\xff\xd8cover");
+        let t = tag(4, &[apic(0, 3, b"\0", b"\x89PNG", 4)]);
+        assert_eq!(picture_from_id3(&t).unwrap(), b"\x89PNG");
+        assert_eq!(
+            picture_from_id3(&tag(3, &[frame(b"TIT2", b"\0x", 3)])),
+            None
+        );
+        assert_eq!(picture_from_id3(b"\xff\xfbno tag"), None);
     }
 
     #[test]

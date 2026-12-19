@@ -57,8 +57,23 @@ var kpodState = {
     detailsDoc: null,
     detailsPage: 0,
     detailsLoading: -1,
-    chapterLabel: ""
+    chapterLabel: "",
+    showArt: false,
+    artSrc: ""
 };
+
+/* Lists re-render on every poll; rebuilding identical rows would reload
+   their images, so unchanged markup is left alone. */
+function setListHtml(el, html) {
+    if (el.kpodHtml === html) { return; }
+    el.kpodHtml = html;
+    el.innerHTML = html;
+}
+
+/* Thumbnail URL for a status row's `art` file, or "" when art is off. */
+function artSrc(name) {
+    return (kpodState.showArt && name) ? "art/" + name : "";
+}
 
 function sendCmd(op) {
     if (sendJsonCmd(KPOD_ID, op)) {

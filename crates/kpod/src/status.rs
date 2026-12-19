@@ -43,6 +43,9 @@ pub struct PlaylistItem {
     pub current: bool,
     #[serde(default)]
     pub has_transcript: bool,
+    /// Thumbnail file under the WAF's `art/` folder; empty for none.
+    #[serde(default)]
+    pub art: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -62,6 +65,9 @@ pub struct ExploreItem {
     pub queue_state: String,
     #[serde(default)]
     pub queue_error: String,
+    /// Thumbnail file under the WAF's `art/` folder; empty for none.
+    #[serde(default)]
+    pub art: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -119,6 +125,9 @@ pub struct Status {
     pub transcript_api: bool,
     #[serde(default)]
     pub queue_mode: bool,
+    /// `showArt`: the WAF shows cover art.
+    #[serde(default)]
+    pub show_art: bool,
     #[serde(default)]
     pub queue_shows: Vec<QueueShow>,
     /// A paired Bluetooth speaker is the current audio output.
@@ -236,6 +245,7 @@ impl Default for Status {
             compact: false,
             transcript_api: false,
             queue_mode: false,
+            show_art: false,
             queue_shows: Vec::new(),
             bt_connected: false,
             bt_name: String::new(),
@@ -292,6 +302,7 @@ mod tests {
             playable: true,
             current: true,
             has_transcript: true,
+            art: String::new(),
         });
         s.explore.items.push(ExploreItem {
             id: "radiolab_ep1.mp3".into(),
@@ -305,6 +316,7 @@ mod tests {
             has_transcript: true,
             queue_state: String::new(),
             queue_error: String::new(),
+            art: String::new(),
         });
         let json = s.to_json();
         let v: serde_json::Value = serde_json::from_str(&json).expect("valid JSON");
@@ -340,6 +352,7 @@ mod tests {
             "chapters",
             "chaptersId",
             "details",
+            "showArt",
         ];
         for k in expected_keys {
             assert!(obj.contains_key(k), "missing key {k} in {}", json);
