@@ -22,10 +22,10 @@ used on a Paperwhite 12 with firmware 5.20. It adds:
 
 See the [changelog](#changelog-this-fork).
 
-| | | | |
-| --- | --- | --- | --- |
-| <img src="docs/screenshots/player.png" width="200" alt="Player"> | <img src="docs/screenshots/up-next.png" width="200" alt="Up next"> | <img src="docs/screenshots/details-youtube.png" width="200" alt="Details with YouTube chapters"> | <img src="docs/screenshots/sleep.png" width="200" alt="Sleep timer"> |
-| Player with cover art and chapter line | Up next with episode art | Details: chapters from YouTube (≈) | Sleep timer, incl. end of chapter |
+| | | | | |
+| --- | --- | --- | --- | --- |
+| <img src="docs/screenshots/player.png" width="160" alt="Player"> | <img src="docs/screenshots/up-next.png" width="160" alt="Up next"> | <img src="docs/screenshots/details-chapters.png" width="160" alt="Details with chapters"> | <img src="docs/screenshots/details-youtube.png" width="160" alt="Details with YouTube chapters"> | <img src="docs/screenshots/sleep.png" width="160" alt="Sleep timer"> |
+| Player with cover art and chapter line | Up next with episode art | Details: chapters from the MP3, current one highlighted | Details: chapters from YouTube (≈) | Sleep timer, incl. end of chapter |
 
 > **Local build.** Versions are `0.6.25-easy.N`, installed by hand. KPM still
 > records it as 0.6.25, so `kpm upgrade` or `kpm install kpod` would replace
