@@ -29,6 +29,7 @@ pub mod sleep;
 pub mod status;
 pub mod sync;
 pub mod transcript;
+pub mod youtube;
 
 /// Root under which downloaded episodes land: `/mnt/us/kpod/episodes/<feed-id>/<file>`.
 pub const EPISODES_ROOT: &str = "/mnt/us/kpod/episodes";

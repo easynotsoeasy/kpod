@@ -528,4 +528,17 @@ assert(/<img class="details-art" alt="" src="art\/0123456789abcdef.jpg">/.test(e
     "details shows the episode art");
 context.closeOverlay();
 
+context.showDetailsDoc({ id:"one", title:"Episode", feed:"Waveform", chapters:[{ start:0, title:"Intro" }, { start:140, title:"News" }],
+    chaptersSource:"youtube", notes:"" });
+assert(/details-approx">\u2248 Chapters from YouTube, may be a few minutes off/.test(elements["overlay-body"].innerHTML),
+    "YouTube chapters are marked approximate");
+context.closeOverlay();
+context.showDetailsDoc({ id:"one", title:"Episode", feed:"Lex", chapters:[{ start:0, title:"Intro" }, { start:140, title:"News" }],
+    chaptersSource:"file", notes:"" });
+assert(!/details-approx/.test(elements["overlay-body"].innerHTML), "file chapters carry no warning");
+context.closeOverlay();
+context.showDetailsDoc({ id:"one", title:"Episode", feed:"Lex", chapters:[], chaptersSource:"youtube", notes:"" });
+assert(!/details-approx/.test(elements["overlay-body"].innerHTML), "no chapters, no warning");
+context.closeOverlay();
+
 console.log("Kpod WAF E2E: script order, rendering, commands, paging, and overlays OK");

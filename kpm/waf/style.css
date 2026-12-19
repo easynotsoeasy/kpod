@@ -143,3 +143,4 @@ html, body { overflow: hidden; height: 100%; }
 .row-art { float: left; width: 1.4em; height: 1.4em; margin: 0.05em 0.45em 0 0; border: 1px solid #fff; }
 img.row-art { border-color: #aaa; }
 .details-art { float: left; width: 2.6em; height: 2.6em; margin: 0 0.6em 0 0; border: 1px solid #000; }
+.details-approx { font-size: 0.65em; font-style: italic; margin-top: 0.2em; }

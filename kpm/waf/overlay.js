@@ -476,7 +476,10 @@ function renderDetails() {
     var html = '<div class="details-head">' +
         (art ? '<img class="details-art" alt="" src="' + esc(art) + '">' : '') +
         '<div class="details-title">' + esc(doc.title || "") + '</div>' +
-        '<div class="details-meta">' + (meta.join(" \u00b7 ") || "\u00a0") + '</div></div>';
+        '<div class="details-meta">' + (meta.join(" \u00b7 ") || "\u00a0") + '</div>' +
+        (doc.chaptersSource === "youtube" && doc.chapters && doc.chapters.length ?
+            '<div class="details-approx">\u2248 Chapters from YouTube, may be a few minutes off</div>' : '') +
+        '</div>';
     var i;
     html += '<div class="details-page">';
     if (page.kind === "chapters") {

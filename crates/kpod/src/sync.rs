@@ -16,6 +16,7 @@ use crate::opml::{self, FeedSpec};
 use crate::playlist::Playlist;
 use crate::rss;
 use crate::status::{self, ExploreItem, FeedSummary, PlaylistItem, Status};
+use crate::youtube::{self, Match};
 use crate::{
     mutate_status, now_epoch, CATALOG_PATH, EPISODES_ROOT, PLAYLIST_PATH, SUBSCRIPTIONS_OPML,
 };
@@ -335,6 +336,99 @@ pub fn publish_views(
     });
 }
 
+/// Match mapped shows' episodes to their YouTube videos (`youtube`) on a
+/// low-priority thread: one channel feed fetch per channel, and only
+/// episodes without a cached match are tried.
+fn youtube_chapters(
+    feeds: &[FeedRun],
+    catalog: &[CatalogEpisode],
+    cfg: &Config,
+    stop: &AtomicBool,
+    log_path: &Path,
+) {
+    let pairs: Vec<(String, String)> = feeds
+        .iter()
+        .map(|f| (f.feed_id.clone(), f.spec.url.clone()))
+        .collect();
+    let plan = youtube::channels_to_fetch(&pairs, &cfg.youtube_chapters);
+    if plan.is_empty() {
+        return;
+    }
+    let dir = Path::new(crate::NOTES_DIR);
+    let _ = std::fs::create_dir_all(dir);
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            lower_thread_priority();
+            for (channel, feed_ids) in &plan {
+                if stop.load(Ordering::SeqCst) {
+                    return;
+                }
+                if !youtube::valid_channel_id(channel) {
+                    log_line(
+                        log_path,
+                        &format!("warning: youtube chapters: {channel} is not a channel id (UC...)"),
+                    );
+                    continue;
+                }
+                let videos = crate::http::fetch_limited(
+                    &youtube::feed_url(channel),
+                    youtube::MAX_FEED_BYTES,
+                )
+                .and_then(|b| String::from_utf8(b).map_err(|e| e.to_string()))
+                .and_then(|t| youtube::parse_feed(&t));
+                let videos = match videos {
+                    Ok(v) => v,
+                    Err(e) => {
+                        log_line(log_path, &format!("warning: youtube chapters {channel}: {e}"));
+                        continue;
+                    }
+                };
+                let window = youtube::MATCH_WINDOW_SECS;
+                let oldest = videos.iter().map(|v| v.published).min().unwrap_or(0);
+                let newest = videos.iter().map(|v| v.published).max().unwrap_or(0);
+                let (mut matched, mut ambiguous) = (0, 0);
+                for ep in catalog.iter().filter(|e| feed_ids.contains(&e.feed_id)) {
+                    let Some(date) = ep.pub_date else { continue };
+                    if date + window < oldest || date > newest + window {
+                        continue;
+                    }
+                    let path = youtube::cache_path(dir, &ep.id);
+                    if path.exists() {
+                        continue;
+                    }
+                    match youtube::match_episode(&ep.title, ep.pub_date, &videos) {
+                        Match::Found(found) => {
+                            let body = serde_json::to_string(&found).unwrap_or_default();
+                            if notes::write_if_changed(&path, &body).is_ok() {
+                                matched += 1;
+                            }
+                        }
+                        Match::Ambiguous(ids) => {
+                            ambiguous += 1;
+                            log_line(
+                                log_path,
+                                &format!(
+                                    "youtube chapters: {}: several videos fit ({}), skipped",
+                                    ep.title,
+                                    ids.join(", ")
+                                ),
+                            );
+                        }
+                        Match::NoMatch => {}
+                    }
+                }
+                log_line(
+                    log_path,
+                    &format!(
+                        "youtube chapters {channel}: {} videos, {matched} matched, {ambiguous} ambiguous",
+                        videos.len()
+                    ),
+                );
+            }
+        });
+    });
+}
+
 /// Write notes for the episodes of `feed_id` the catalog kept.
 fn store_notes(
     catalog: &[CatalogEpisode],
@@ -605,6 +699,7 @@ pub fn run_sync(
     if pruned > 0 {
         log_line(log_path, &format!("notes pruned: {pruned}"));
     }
+    youtube_chapters(&feeds, &catalog_entries, cfg, stop, log_path);
 
     let auto_added = {
         let mut pl = playlist.lock().unwrap_or_else(|p| p.into_inner());

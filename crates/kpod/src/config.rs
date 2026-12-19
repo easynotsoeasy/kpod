@@ -8,6 +8,7 @@
 //! corrupt file loads defaults. `save` writes a temp file and renames it.
 
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
@@ -68,6 +69,10 @@ pub struct Config {
     /// Fetch cover art and show it in the player and lists.
     #[serde(default = "default_true")]
     pub show_art: bool,
+    /// Podcast feed URL (as in the OPML) → YouTube channel id whose video
+    /// descriptions supply approximate chapters (see `youtube`).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub youtube_chapters: BTreeMap<String, String>,
 }
 
 impl Default for Config {
@@ -86,6 +91,7 @@ impl Default for Config {
             pause_on_disconnect: true,
             debug_log: false,
             show_art: true,
+            youtube_chapters: BTreeMap::new(),
         }
     }
 }
@@ -151,6 +157,7 @@ mod tests {
             pause_on_disconnect: false,
             debug_log: true,
             show_art: false,
+            youtube_chapters: BTreeMap::from([("https://x/feed".into(), "UCabc".into())]),
         };
         save(&path, &cfg).expect("save");
         assert_eq!(load(&path), cfg);
@@ -171,6 +178,10 @@ mod tests {
         assert!(load(&path).pause_on_disconnect);
         assert!(!load(&path).debug_log);
         assert!(load(&path).show_art, "cover art defaults on");
+        assert!(
+            load(&path).youtube_chapters.is_empty(),
+            "no shows mapped by default"
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 }

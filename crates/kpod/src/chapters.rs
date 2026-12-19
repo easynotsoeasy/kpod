@@ -172,6 +172,22 @@ fn decode_text(body: &[u8]) -> String {
 
 /// Chapters from the ID3v2.3/2.4 CHAP frames in `tag` (the tag bytes from
 /// the start of the file). Empty when there are none.
+/// The first source in `sources` (label, loader) that yields chapters, tried
+/// in order and only as far as needed; `(empty, last label)` when none do.
+pub fn first_found(
+    sources: &mut [(&'static str, &mut dyn FnMut() -> Vec<Chapter>)],
+) -> (Vec<Chapter>, &'static str) {
+    let mut label = "";
+    for (name, load) in sources.iter_mut() {
+        label = name;
+        let list = load();
+        if !list.is_empty() {
+            return (list, name);
+        }
+    }
+    (Vec::new(), label)
+}
+
 /// The frame area of a v2.3/v2.4 tag (tag-level unsynchronisation undone,
 /// extended header skipped) and its major version.
 fn tag_frames(tag: &[u8]) -> Option<(Vec<u8>, u8)> {
@@ -366,6 +382,43 @@ mod tests {
             None
         );
         assert_eq!(picture_from_id3(b"\xff\xfbno tag"), None);
+    }
+
+    #[test]
+    fn first_found_stops_at_the_first_source_with_chapters() {
+        let mut tried = Vec::new();
+        let some = || vec![ch(0, "A"), ch(60, "B")];
+        {
+            let mut feed = || {
+                tried.push("feed");
+                Vec::new()
+            };
+            let mut file = || some();
+            let mut notes = || -> Vec<Chapter> { panic!("notes must not be read") };
+            let mut youtube = || -> Vec<Chapter> { panic!("youtube must not be read") };
+            let (list, from) = first_found(&mut [
+                ("feed", &mut feed),
+                ("file", &mut file),
+                ("notes", &mut notes),
+                ("youtube", &mut youtube),
+            ]);
+            assert_eq!((list.len(), from), (2, "file"));
+        }
+        assert_eq!(tried, ["feed"]);
+        let mut none = Vec::new;
+        let mut yt = || some();
+        let (list, from) = first_found(&mut [("notes", &mut none), ("youtube", &mut yt)]);
+        assert_eq!(
+            (list.len(), from),
+            (2, "youtube"),
+            "YouTube is the last fallback"
+        );
+        let mut a = Vec::new;
+        let mut b = Vec::new;
+        assert_eq!(
+            first_found(&mut [("notes", &mut a), ("youtube", &mut b)]),
+            (vec![], "youtube")
+        );
     }
 
     #[test]

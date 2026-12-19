@@ -83,8 +83,45 @@ the played time next to the episode length.
 Details shows the episode's date, length, chapters, and show notes, a page
 at a time (the page buttons turn pages). Tap a chapter to play from it.
 Chapters come from the feed's chapter file, else chapter marks in the
-downloaded MP3, else timestamps in the show notes such as `(12:34) – Topic`.
+downloaded MP3, else timestamps in the show notes such as `(12:34) – Topic`,
+else (for shows set up below) the matching YouTube video's description.
 Show notes are saved during Sync, so tap Sync once after installing.
+
+### Chapters from YouTube
+
+Some shows publish chapters only in their YouTube video descriptions.
+kpod can use those for shows you map in `config.json`:
+
+```json
+"youtubeChapters": {
+  "https://feeds.megaphone.fm/STU4418364045": "UCEcrRXW3oEYfUctetZTAWLw"
+}
+```
+
+Each line maps a podcast feed URL to a YouTube channel ID. Shows without a
+line are skipped. To add a show:
+
+1. Copy the show's feed URL exactly as it appears in
+   `/mnt/us/kpod/var/subscriptions.opml` (its `xmlUrl`).
+2. Find the channel that posts the full episodes. On its YouTube page, open
+   the channel description ("more"), tap **Share channel**, then **Copy
+   channel ID**. The ID starts with `UC` and has 24 characters. (In a
+   browser you can also view the page source and search for `channelId`.)
+3. Check the channel: open
+   `https://www.youtube.com/feeds/videos.xml?channel_id=<ID>`. Full episodes
+   should list timestamps such as `00:12:10 - Topic` in their
+   `media:description`.
+4. Add the line and tap Sync (no restart needed).
+
+During Sync kpod reads each mapped channel's public feed once (its latest
+15 videos; no API key, no page scraping, no audio). An episode matches a video
+published within a day of it whose description has timestamps. If several
+match, the closer title wins. If the titles don't settle it, the episode gets
+no YouTube chapters. Matches are saved in `/mnt/us/kpod/var/notes/`, so they
+stay after the video leaves the feed. YouTube chapters are only used when
+the feed, the MP3, and the show notes have none. Details marks them "≈ from
+YouTube": the podcast's inserted ads are not in the video, so chapters after
+an ad break can start a few minutes early.
 
 Cover art is fetched during Sync: each show's cover, plus the episode's own
 image for queued and downloaded episodes that have one. A downloaded episode
@@ -161,6 +198,7 @@ The publisher also hosts the personal queue API and private RSS feed; see its
 | `pauseOnDisconnect` | `true` | Pause when the Bluetooth audio link drops. |
 | `debugLog` | `false` | Log extra detail, such as ignored earbud commands. |
 | `showArt` | `true` | Fetch and show cover art. Restart kpod after changing it. |
+| `youtubeChapters` | `{}` | Podcast feed URL → YouTube channel ID for approximate chapters; see [Chapters from YouTube](#chapters-from-youtube). |
 
 ## Storage and upgrades
 

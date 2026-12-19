@@ -10,7 +10,7 @@ use kpodd::catalog::CatalogEpisode;
 use kpodd::chapters::{self, Chapter};
 use kpodd::status::DetailsView;
 use kpodd::sync::{self, log_line};
-use kpodd::{http, notes, LOG_PATH, NOTES_DIR, STATUS_DIR};
+use kpodd::{http, notes, youtube, LOG_PATH, NOTES_DIR, STATUS_DIR};
 
 use super::{catalog_mutex, index_mutex, lock_status, set_status, status_mutex};
 
@@ -31,19 +31,28 @@ fn read_notes(id: &str) -> String {
 }
 
 /// The first source that has chapters: the feed's chapters JSON (cached),
-/// ID3 CHAP frames in the downloaded file, then timestamps in the notes.
+/// ID3 CHAP frames in the downloaded file, timestamps in the notes, then a
+/// matched YouTube video's description (approximate).
 fn chapters_for(ep: &CatalogEpisode, notes_text: &str) -> (Vec<Chapter>, &'static str) {
-    if let Some(url) = &ep.chapters_url {
-        let list = json_chapters(&ep.id, url);
-        if !list.is_empty() {
-            return (list, "feed");
-        }
-    }
-    let list = id3_chapters(&ep.id);
-    if !list.is_empty() {
-        return (list, "file");
-    }
-    (notes::chapters_from_text(notes_text, ep.duration), "notes")
+    let mut feed = || {
+        ep.chapters_url
+            .as_ref()
+            .map(|url| json_chapters(&ep.id, url))
+            .unwrap_or_default()
+    };
+    let mut file = || id3_chapters(&ep.id);
+    let mut notes = || notes::chapters_from_text(notes_text, ep.duration);
+    let mut youtube = || {
+        youtube::load_cached(Path::new(NOTES_DIR), &ep.id)
+            .map(|c| c.chapters)
+            .unwrap_or_default()
+    };
+    chapters::first_found(&mut [
+        ("feed", &mut feed),
+        ("file", &mut file),
+        ("notes", &mut notes),
+        ("youtube", &mut youtube),
+    ])
 }
 
 fn json_chapters(id: &str, url: &str) -> Vec<Chapter> {
