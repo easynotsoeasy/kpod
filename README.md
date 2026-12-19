@@ -85,7 +85,14 @@ SRT, or JSON) are used when the feed provides one.
 The sleep timer runs in the background service, so it works with the screen
 off. It fades out over the last 10 seconds, stops, saves the position a little
 earlier (`rewindOnResume`), and lets the Kindle sleep. End of episode does not
-start the next one. Pausing cancels the timer.
+start the next one. A timer keeps counting while paused; if it runs out
+then, it just turns off. Choose Off to cancel it.
+
+Bluetooth earbud buttons control playback, also with the screen off. A tap
+plays or pauses; taking an earbud out pauses (and putting it back in resumes,
+on earbuds that send play for it). Putting the earbuds away, or any other
+loss of the Bluetooth audio link, pauses and saves the position. kpod does not
+resume on reconnect. Next/previous gestures are ignored.
 
 While audio is playing, kpod defers system suspend after the screen saver
 appears. The screen can stay off during playback. Stopping playback releases
@@ -134,6 +141,9 @@ The publisher also hosts the personal queue API and private RSS feed; see its
 | `gst` | `""` | Audio sink. Empty tries `gst-launch-0.10`, then `gst-launch-1.0`. `"1.0"` prefers 1.0. |
 | `rewindOnResume` | `30` | Seconds to step back when the sleep timer stops playback. |
 | `debugSleep` | `false` | Adds a 1-minute choice to the sleep picker, for testing. |
+| `headsetControls` | `true` | Earbud play/pause buttons control kpod. |
+| `pauseOnDisconnect` | `true` | Pause when the Bluetooth audio link drops. |
+| `debugLog` | `false` | Log extra detail, such as ignored earbud commands. |
 
 ## Storage and upgrades
 

@@ -17,6 +17,7 @@ use kpodd::{
 mod bluetooth;
 mod buttons;
 mod dispatcher;
+mod headset;
 mod worker;
 
 pub(super) use dispatcher::dispatch;
@@ -27,6 +28,10 @@ pub(super) fn spawn_buttons() {
 
 pub(super) fn spawn_bluetooth() {
     bluetooth::spawn();
+}
+
+pub(super) fn spawn_headset() {
+    headset::spawn();
 }
 
 static WORKER_RUNNING: AtomicBool = AtomicBool::new(false);

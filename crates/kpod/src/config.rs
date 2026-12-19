@@ -56,6 +56,15 @@ pub struct Config {
     /// Adds a 1-minute choice to the sleep picker, for testing.
     #[serde(default)]
     pub debug_sleep: bool,
+    /// Earbud play/pause controls playback.
+    #[serde(default = "default_true")]
+    pub headset_controls: bool,
+    /// Pause when the Bluetooth audio link drops.
+    #[serde(default = "default_true")]
+    pub pause_on_disconnect: bool,
+    /// Log extra detail (ignored headset commands).
+    #[serde(default)]
+    pub debug_log: bool,
 }
 
 impl Default for Config {
@@ -70,6 +79,9 @@ impl Default for Config {
             auto_queue_latest: true,
             rewind_on_resume: default_rewind(),
             debug_sleep: false,
+            headset_controls: true,
+            pause_on_disconnect: true,
+            debug_log: false,
         }
     }
 }
@@ -131,6 +143,9 @@ mod tests {
             auto_queue_latest: false,
             rewind_on_resume: 45,
             debug_sleep: false,
+            headset_controls: false,
+            pause_on_disconnect: false,
+            debug_log: true,
         };
         save(&path, &cfg).expect("save");
         assert_eq!(load(&path), cfg);
@@ -147,6 +162,9 @@ mod tests {
             "missing key keeps auto-queue on"
         );
         assert_eq!(load(&path).rewind_on_resume, 30);
+        assert!(load(&path).headset_controls, "headset controls default on");
+        assert!(load(&path).pause_on_disconnect);
+        assert!(!load(&path).debug_log);
         let _ = fs::remove_dir_all(&dir);
     }
 }

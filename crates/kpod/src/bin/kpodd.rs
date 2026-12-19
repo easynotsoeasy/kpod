@@ -194,6 +194,7 @@ fn main() {
     }
     runtime::spawn_buttons();
     runtime::spawn_bluetooth();
+    runtime::spawn_headset();
 
     let (tx, rx) = mpsc::channel::<Op>();
     let _ = OP_TX.set(tx);

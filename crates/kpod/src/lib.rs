@@ -13,6 +13,7 @@ pub mod bluetooth;
 pub mod catalog;
 pub mod command;
 pub mod config;
+pub mod headset;
 pub mod http;
 pub mod index;
 pub mod library;
