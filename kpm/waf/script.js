@@ -55,6 +55,8 @@ function onListTap(target) {
     }
     if (op === "transcript") {
         openTranscript(id);
+    } else if (op === "details") {
+        openDetails(id);
     } else if (op === "play") {
         var data = kpodState.lastData;
         var current = data && data.playing && data.currentId === id;
@@ -102,6 +104,31 @@ function loadTranscriptFile(id) {
     try { xhr.send(null); } catch (err3) {}
 }
 
+function loadDetailsFile(seq) {
+    if (typeof XMLHttpRequest === "undefined") { return; }
+    if (kpodState.detailsLoading === seq) { return; }
+    kpodState.detailsLoading = seq;
+    var id = kpodState.detailsId;
+    var xhr = new XMLHttpRequest();
+    try {
+        xhr.open("GET", "details.json?seq=" + seq, true);
+    } catch (err) {
+        kpodState.detailsLoading = -1;
+        return;
+    }
+    xhr.onreadystatechange = function () {
+        if (xhr.readyState !== 4) { return; }
+        kpodState.detailsLoading = -1;
+        if (xhr.status && xhr.status !== 200) { return; }
+        if (kpodState.overlayKind !== "details" || kpodState.detailsId !== id) { return; }
+        var doc;
+        try { doc = JSON.parse(xhr.responseText); } catch (err2) { return; }
+        if (!doc || doc.id !== id) { return; }
+        showDetailsDoc(doc, seq);
+    };
+    try { xhr.send(null); } catch (err3) {}
+}
+
 function pollNav() {
     if (typeof XMLHttpRequest === "undefined") { return; }
     var xhr = new XMLHttpRequest();
@@ -128,6 +155,10 @@ function pollNav() {
 
 function pageContent(dir) {
     if (!dir) { return; }
+    if (kpodState.overlayKind === "details") {
+        turnDetailsPage(dir);
+        return;
+    }
     if (kpodState.overlayKind) { return; }
     if (kpodState.panel === "explore") {
         if (!kpodState.lastData || !kpodState.lastData.explore) { return; }
@@ -275,6 +306,10 @@ document.addEventListener("DOMContentLoaded", function () {
         sendCmd({ op: "play_seek_to", position: Math.floor(frac * dur) });
     });
     bindTap(byId("btn-sleep"), openSleepPicker);
+    bindTap(byId("btn-details"), function () {
+        var item = kpodState.lastData ? currentItem(kpodState.lastData) : null;
+        if (item) { openDetails(item.id); }
+    });
     bindTap(byId("btn-sync"), function () {
         sendCmd({ op: isSyncing(kpodState.lastData) ? "sync_stop" : "sync_now" });
     });
@@ -334,6 +369,21 @@ document.addEventListener("DOMContentLoaded", function () {
     byId("overlay-body").addEventListener("mousedown", function (ev) {
         var target = ev.target || ev.srcElement;
         if (!target || !target.getAttribute || target.disabled) {
+            return;
+        }
+        if (kpodState.overlayKind === "details") {
+            while (target.parentNode && String(target.tagName || "").toLowerCase() !== "button" &&
+                   target.parentNode !== byId("overlay-body")) {
+                target = target.parentNode;
+            }
+            if (!target.getAttribute || target.disabled) { return; }
+            var detailsNav = target.getAttribute("data-details-nav");
+            var at = target.getAttribute("data-chapter-at");
+            if (detailsNav === "prev" || detailsNav === "next") {
+                flashThen(target, function () { turnDetailsPage(detailsNav === "next" ? 1 : -1); });
+            } else if (at !== null && at !== "") {
+                flashThen(target, function () { playChapter(Number(at)); });
+            }
             return;
         }
         if (kpodState.overlayKind === "sleep") {

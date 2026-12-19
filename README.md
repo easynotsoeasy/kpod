@@ -62,8 +62,9 @@ downloads remain on the Kindle so switching back does not erase them.
 
 ## Listening
 
-The player shows the episode title, the show name, a progress bar, and the
-played time next to the episode length.
+The player shows the episode title, the current chapter (when the episode
+has chapters), the show name, a progress bar, and the played time next to
+the episode length.
 
 | Control | Action |
 | --- | --- |
@@ -74,9 +75,16 @@ played time next to the episode length.
 | Sleep (moon) | Sleep timer: 15–90 minutes, end of episode, end of chapter, or off |
 | Play | Play or pause the current episode |
 | Bluetooth | Connect the paired speaker, or disconnect it |
+| Details (ⓘ) | Show notes and chapters; also on each Up next and Explore row |
 | Up next | The play queue |
 | Explore | Search episodes and filter by show |
 | Compact | Hide the title and progress row |
+
+Details shows the episode's date, length, chapters, and show notes, a page
+at a time (the page buttons turn pages). Tap a chapter to play from it.
+Chapters come from the feed's chapter file, else chapter marks in the
+downloaded MP3, else timestamps in the show notes such as `(12:34) – Topic`.
+Show notes are saved during Sync, so tap Sync once after installing.
 
 The line under the player is the transcript. It follows playback. The
 highlighted sentence is underlined. Feed transcripts (plain text, WebVTT,

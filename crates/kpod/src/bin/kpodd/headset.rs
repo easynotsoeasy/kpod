@@ -90,7 +90,13 @@ fn handle(headset: &mut Headset, event: BtEvent) {
             (Op::PlayStop, "bluetooth disconnected: pause")
         }
         Action::Pause => (Op::PlayStop, "headset: pause"),
-        Action::Resume => (Op::PlayStart { id: String::new() }, "headset: play"),
+        Action::Resume => (
+            Op::PlayStart {
+                id: String::new(),
+                at: None,
+            },
+            "headset: play",
+        ),
         Action::Unknown(n) => {
             if cfg.debug_log {
                 log_line(

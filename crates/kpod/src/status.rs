@@ -138,6 +138,26 @@ pub struct Status {
     pub library: LibraryView,
     #[serde(default)]
     pub sleep: crate::sleep::SleepView,
+    /// Chapters of `chapters_id` (the current episode), for the player line
+    /// and the end-of-chapter sleep timer.
+    #[serde(default)]
+    pub chapters: Vec<crate::chapters::Chapter>,
+    #[serde(default)]
+    pub chapters_id: String,
+    /// The Details overlay's document (`details.json`) state.
+    #[serde(default)]
+    pub details: DetailsView,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DetailsView {
+    pub id: String,
+    /// `""`, `"loading"`, `"ready"` or `"error"`.
+    pub state: String,
+    pub error: String,
+    /// Bumped for each new `details.json`.
+    pub seq: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -226,6 +246,9 @@ impl Default for Status {
             transcript: TranscriptView::default(),
             library: LibraryView::default(),
             sleep: crate::sleep::SleepView::default(),
+            chapters: Vec::new(),
+            chapters_id: String::new(),
+            details: DetailsView::default(),
         }
     }
 }
@@ -314,6 +337,9 @@ mod tests {
             "transcript",
             "library",
             "sleep",
+            "chapters",
+            "chaptersId",
+            "details",
         ];
         for k in expected_keys {
             assert!(obj.contains_key(k), "missing key {k} in {}", json);

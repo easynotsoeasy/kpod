@@ -237,6 +237,7 @@ mod tests {
             pub_date: Some(pub_date),
             transcript_url: None,
             transcript_type: None,
+            chapters_url: None,
         }
     }
 

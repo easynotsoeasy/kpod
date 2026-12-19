@@ -3,6 +3,8 @@
 function closeOverlay() {
     kpodState.overlayKind = "";
     kpodState.positionId = "";
+    kpodState.detailsId = "";
+    kpodState.detailsDoc = null;
     byId("overlay").style.display = "none";
 }
 
@@ -371,4 +373,173 @@ function openTranscript(id) {
     kpodState.followTranscript = false;
     kpodState.transcriptLine = 0;
     sendCmd({ op: "transcript_open", id: id });
+}
+
+/* ---- Episode details: chapters, then show notes, one e-ink page at a time. */
+
+function openDetails(id) {
+    if (!id || kpodState.overlayKind) { return; }
+    kpodState.overlayKind = "details";
+    kpodState.detailsId = id;
+    kpodState.detailsDoc = null;
+    kpodState.detailsSeq = -1;
+    kpodState.detailsLoading = -1;
+    kpodState.detailsPage = 0;
+    byId("overlay-title").innerHTML = "Details";
+    byId("overlay-body").innerHTML = '<div class="details-wait">Loading\u2026</div>';
+    byId("overlay").style.display = "";
+    sendCmd({ op: "details_open", id: id });
+}
+
+/* Split notes into pages of at most `rows` display rows, counting a line
+   as ceil(length / rowChars) rows and a blank line as one. Over-long lines
+   are cut at spaces; a heading ("Links:") never ends a page. */
+function splitNotes(text, rows, rowChars) {
+    var pages = [];
+    var page = [];
+    var used = 0;
+    var lines = String(text || "").split("\n");
+    var maxChars = rows * rowChars;
+    var i;
+    function flush() {
+        while (page.length && !page[page.length - 1]) { page.pop(); }
+        if (page.length) { pages.push(page.join("\n")); }
+        page = [];
+        used = 0;
+    }
+    function add(line) {
+        var cost = line ? Math.ceil(line.length / rowChars) : 1;
+        if (!line && (!page.length || !page[page.length - 1])) { return; }
+        var heading = line && line.length < rowChars && /:$/.test(line);
+        if (used + cost > rows || (heading && used + cost === rows)) { flush(); if (!line) { return; } }
+        page.push(line);
+        used += cost;
+    }
+    for (i = 0; i < lines.length; i++) {
+        var line = lines[i];
+        while (line.length > maxChars) {
+            var cut = line.lastIndexOf(" ", maxChars);
+            if (cut < maxChars / 2) { cut = maxChars; }
+            add(line.slice(0, cut));
+            line = line.slice(cut).replace(/^\s+/, "");
+        }
+        add(line);
+    }
+    flush();
+    return pages;
+}
+
+function detailsPages(doc) {
+    var pages = [];
+    var chapters = doc.chapters || [];
+    var i;
+    for (i = 0; i < chapters.length; i += DETAILS_CHAPTERS_PER_PAGE) {
+        pages.push({ kind: "chapters", first: i, items: chapters.slice(i, i + DETAILS_CHAPTERS_PER_PAGE) });
+    }
+    var notes = splitNotes(doc.notes, DETAILS_NOTES_ROWS, DETAILS_ROW_CHARS);
+    for (i = 0; i < notes.length; i++) {
+        pages.push({ kind: "notes", text: notes[i] });
+    }
+    if (!pages.length) {
+        pages.push({ kind: "notes", text: "" });
+    }
+    return pages;
+}
+
+/* Index of the chapter playing now when `doc` is the current episode. */
+function detailsCurrentChapter(doc) {
+    var data = kpodState.lastData;
+    if (!data || !doc || data.currentId !== doc.id) { return -1; }
+    var list = doc.chapters || [];
+    var pos = data.playPosition || 0;
+    var found = -1;
+    var i;
+    for (i = 0; i < list.length; i++) {
+        if (list[i].start <= pos) { found = i; }
+    }
+    return found;
+}
+
+function renderDetails() {
+    var doc = kpodState.detailsDoc;
+    if (!doc) { return; }
+    var pages = detailsPages(doc);
+    if (kpodState.detailsPage < 0) { kpodState.detailsPage = 0; }
+    if (kpodState.detailsPage >= pages.length) { kpodState.detailsPage = pages.length - 1; }
+    var page = pages[kpodState.detailsPage];
+    var meta = [];
+    if (doc.feed) { meta.push(esc(doc.feed)); }
+    if (doc.pubDate) { meta.push(fmtDate(doc.pubDate)); }
+    if (doc.duration) { meta.push(fmtDuration(doc.duration)); }
+    if (doc.chapters && doc.chapters.length) { meta.push(doc.chapters.length + " chapters"); }
+    var html = '<div class="details-head"><div class="details-title">' + esc(doc.title || "") + '</div>' +
+        '<div class="details-meta">' + (meta.join(" \u00b7 ") || "\u00a0") + '</div></div>';
+    var i;
+    html += '<div class="details-page">';
+    if (page.kind === "chapters") {
+        var current = detailsCurrentChapter(doc);
+        html += '<div class="chapter-list">';
+        for (i = 0; i < page.items.length; i++) {
+            var c = page.items[i];
+            var index = page.first + i;
+            html += '<button type="button" class="chapter-choice' + (index === current ? ' current' : '') +
+                '" data-chapter-at="' + c.start + '" aria-label="Play from ' + fmtDuration(c.start) + '">' +
+                '<span class="ch-time">' + fmtDuration(c.start) + '</span>' + esc(c.title) + '</button>';
+        }
+        html += '</div>';
+    } else if (page.text) {
+        html += '<div class="details-notes">' + esc(page.text).replace(/\n/g, "<br>") + '</div>';
+    } else {
+        html += '<div class="details-notes empty">No show notes yet. Tap Sync to fetch them.</div>';
+    }
+    html += '</div>';
+    if (pages.length > 1) {
+        html += '<div class="details-pager"><button type="button" data-details-nav="prev"' +
+            (kpodState.detailsPage === 0 ? ' disabled' : '') + ' aria-label="Previous page">&#x2039;</button>' +
+            '<span class="details-count">' + (kpodState.detailsPage + 1) + ' / ' + pages.length + '</span>' +
+            '<button type="button" data-details-nav="next"' +
+            (kpodState.detailsPage + 1 === pages.length ? ' disabled' : '') + ' aria-label="Next page">&#x203A;</button></div>';
+    }
+    byId("overlay-body").innerHTML = html;
+}
+
+/* A loaded document opens on the page with the chapter playing now. */
+function showDetailsDoc(doc, seq) {
+    kpodState.detailsDoc = doc;
+    kpodState.detailsSeq = seq;
+    var current = detailsCurrentChapter(doc);
+    kpodState.detailsPage = current > 0 ? Math.floor(current / DETAILS_CHAPTERS_PER_PAGE) : 0;
+    renderDetails();
+}
+
+/* Called on every status poll: fetch details.json once it is ready. */
+function detailsStatus(data) {
+    if (kpodState.overlayKind !== "details") { return; }
+    var d = data.details || {};
+    if (d.id !== kpodState.detailsId) { return; }
+    if (d.state === "ready" && d.seq !== kpodState.detailsSeq) {
+        loadDetailsFile(d.seq);
+    } else if (d.state === "error" && !kpodState.detailsDoc) {
+        byId("overlay-body").innerHTML = '<div class="details-wait">' + esc(d.error || "Could not load details.") + '</div>';
+    }
+}
+
+function turnDetailsPage(dir) {
+    if (!kpodState.detailsDoc) { return; }
+    kpodState.detailsPage += dir;
+    renderDetails();
+}
+
+/* Tap on a chapter: seek within the episode playing now, else start the
+   episode there. */
+function playChapter(at) {
+    var doc = kpodState.detailsDoc;
+    var data = kpodState.lastData;
+    if (!doc) { return; }
+    closeOverlay();
+    if (data && data.playing && data.currentId === doc.id) {
+        sendCmd({ op: "play_seek_to", position: at });
+    } else {
+        sendCmd({ op: "play_start", id: doc.id, at: at });
+    }
 }

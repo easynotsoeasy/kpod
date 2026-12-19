@@ -16,6 +16,7 @@ use kpodd::{
 
 mod bluetooth;
 mod buttons;
+mod details;
 mod dispatcher;
 mod headset;
 mod worker;
@@ -66,9 +67,9 @@ fn publish_sleep() {
     set_status(|s| s.sleep = view);
 }
 
-/// Chapter start times (seconds) of the current episode. None are known yet.
+/// Chapter start times (seconds) of the current episode.
 fn current_chapter_starts() -> Vec<u64> {
-    Vec::new()
+    details::current_starts()
 }
 
 fn status_mutex() -> &'static Mutex<Status> {
@@ -231,6 +232,7 @@ fn set_current_id(id: &str) {
         }
     }
     persist_playlist_locked();
+    details::load_current(id);
 }
 
 fn report_playback(id: &str, started: bool) {
@@ -296,6 +298,7 @@ pub(super) fn initialize() {
     }
     if let Some(id) = current {
         report_playback(&id, saved > 0);
+        details::load_current(&id);
     }
     publish_sleep();
     log_line(Path::new(LOG_PATH), "daemon start");

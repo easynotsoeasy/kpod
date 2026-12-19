@@ -14,6 +14,7 @@ pub const ITUNES_NS: &str = "http://www.itunes.com/dtds/podcast-1.0.dtd";
 pub const DC_NS: &str = "http://purl.org/dc/elements/1.1/";
 pub const MEDIA_NS: &str = "http://search.yahoo.com/mrss/";
 pub const PODCAST_NS: &str = "https://podcastindex.org/namespace/1.0";
+pub const CONTENT_NS: &str = "http://purl.org/rss/1.0/modules/content/";
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Episode {
@@ -30,6 +31,11 @@ pub struct Episode {
     pub transcript: Option<TranscriptLink>,
     /// Show name carried by an item in the server-owned queue feed.
     pub show: Option<String>,
+    /// Show notes as found (usually HTML): `content:encoded`, else
+    /// `description`, else `itunes:summary` (Atom: `content`, `summary`).
+    pub notes: String,
+    /// Podcasting 2.0 `<podcast:chapters url>` (raw; resolve with urljoin).
+    pub chapters_url: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -124,6 +130,12 @@ fn parse_rss(root: Node<'_, '_>) -> Result<Feed, String> {
             duration,
             transcript: transcript_link(item),
             show: first_named(item, "show").map(text_of),
+            notes: first_text(&[
+                first_ns(item, "encoded", CONTENT_NS),
+                first_named(item, "description"),
+                first_ns(item, "summary", ITUNES_NS),
+            ]),
+            chapters_url: chapters_link(item),
         });
     }
     Ok(Feed { title, episodes })
@@ -171,9 +183,32 @@ fn parse_atom(root: Node<'_, '_>) -> Result<Feed, String> {
             duration,
             transcript: transcript_link(entry),
             show: first_named(entry, "show").map(text_of),
+            notes: first_text(&[
+                first_ns(entry, "content", ATOM_NS),
+                first_ns(entry, "summary", ATOM_NS),
+            ]),
+            chapters_url: chapters_link(entry),
         });
     }
     Ok(Feed { title, episodes })
+}
+
+/// Text of the first node that has any.
+fn first_text(nodes: &[Option<Node<'_, '_>>]) -> String {
+    nodes
+        .iter()
+        .flatten()
+        .map(|n| text_of(*n))
+        .find(|t| !t.is_empty())
+        .unwrap_or_default()
+}
+
+fn chapters_link(node: Node<'_, '_>) -> Option<String> {
+    first_ns(node, "chapters", PODCAST_NS)
+        .and_then(|c| c.attribute("url"))
+        .map(str::trim)
+        .filter(|u| !u.is_empty())
+        .map(str::to_string)
 }
 
 fn transcript_rank(kind: &str) -> Option<u8> {

@@ -37,6 +37,9 @@ pub struct CatalogEpisode {
     pub transcript_url: Option<String>,
     #[serde(default)]
     pub transcript_type: Option<String>,
+    /// Podcasting 2.0 chapters JSON, fetched when details or playback need it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chapters_url: Option<String>,
 }
 
 impl CatalogEpisode {
@@ -83,13 +86,14 @@ impl CatalogEpisode {
                 .as_ref()
                 .map(|t| rss::urljoin(feed_url, &t.url)),
             transcript_type: ep.transcript.as_ref().map(|t| t.content_type.clone()),
+            chapters_url: ep.chapters_url.as_ref().map(|u| rss::urljoin(feed_url, u)),
         }
     }
 }
 
 /// Stable FNV-1a hash for filename disambiguation. This is intentionally not
 /// `DefaultHasher`: its algorithm is not a persistence contract.
-fn stable_hash(value: &str) -> u64 {
+pub(crate) fn stable_hash(value: &str) -> u64 {
     let mut hash = 0xcbf29ce484222325u64;
     for byte in value.as_bytes() {
         hash ^= u64::from(*byte);
@@ -208,6 +212,7 @@ mod tests {
             pub_date: Some(pub_date),
             transcript_url: None,
             transcript_type: None,
+            chapters_url: None,
         }
     }
 
@@ -296,6 +301,8 @@ mod tests {
             duration: Some(2),
             transcript: None,
             show: None,
+            notes: String::new(),
+            chapters_url: None,
         };
         let c = CatalogEpisode::from_rss(
             "Radio Lab",
@@ -327,6 +334,8 @@ mod tests {
                 content_type: "text/vtt".into(),
             }),
             show: None,
+            notes: String::new(),
+            chapters_url: None,
         };
         let row = CatalogEpisode::from_rss("feed", "Feed", "https://example.com/show.xml", &ep);
         assert_eq!(
@@ -352,6 +361,8 @@ mod tests {
             duration: None,
             transcript: None,
             show: None,
+            notes: String::new(),
+            chapters_url: None,
         };
         let second = rss::Episode {
             guid: Some("second".into()),

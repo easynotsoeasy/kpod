@@ -393,4 +393,106 @@ assert(/data-position="1"/.test(elements["overlay-body"].innerHTML));
 elements["overlay-body"].listeners.mousedown({ target: action({"data-position":"1"}) });
 flush();
 assert.equal(sent.pop().position, 1);
+
+/* Details: row and player buttons, details.json, chapter pages and taps. */
+var xhrs = [];
+context.XMLHttpRequest = function () {
+    var x = this; xhrs.push(x);
+    x.open = function (method, url) { x.url = url; };
+    x.send = function () {};
+    x.respond = function (body) { x.readyState = 4; x.status = 200; x.responseText = JSON.stringify(body); x.onreadystatechange(); };
+};
+var detailsBase = { state:"idle", playing:true, playPosition:700, currentId:"lex", playlist:[{
+    id:"lex", title:"#506 Superintelligence", feed:"Lex", duration:14000, downloaded:true, playable:true, current:true
+}, { id:"other", title:"Other", feed:"Lex", duration:100, downloaded:true, playable:true, current:false }],
+    explore:{items:[{ id:"ex1", title:"Explore ep", feed:"Lex", playable:true }], total:1, offset:0, limit:5, feed:"", query:""},
+    feeds:[], chaptersId:"lex", chapters:[{ start:0, title:"Introduction" }, { start:146, title:"Sponsors" }, { start:635, title:"AI swarm attack" }] };
+function detailsData(extra) {
+    var d = JSON.parse(JSON.stringify(detailsBase));
+    var k; for (k in extra) { if (extra.hasOwnProperty(k)) { d[k] = extra[k]; } }
+    return d;
+}
+context.render(detailsData({}));
+assert.equal(elements["np-chapter"].innerHTML, "AI swarm attack", "player shows the current chapter");
+assert.equal(elements["np-chapter"].style.display, "");
+context.render(detailsData({ playPosition:200 }));
+assert.equal(elements["np-chapter"].innerHTML, "Sponsors");
+context.render(detailsData({ chaptersId:"other" }));
+assert.equal(elements["np-chapter"].style.display, "none", "chapters of another episode are not shown");
+assert(/data-op="details" data-id="lex"/.test(elements.playlist.innerHTML), "Up next rows have Details");
+assert(/data-op="details" data-id="ex1"/.test(elements["explore-list"].innerHTML), "Explore rows have Details");
+assert(/\.compact \.np-chapter \{ display: none; \}/.test(fs.readFileSync("kpm/waf/style.css", "utf8")));
+
+context.render(detailsData({}));
+press("btn-details");
+assert.equal(context.kpodState.overlayKind, "details");
+var detailsOp = sent.pop();
+assert.equal(detailsOp.op, "details_open"); assert.equal(detailsOp.id, "lex");
+assert(/Loading/.test(elements["overlay-body"].innerHTML));
+context.render(detailsData({ details:{ id:"lex", state:"ready", seq:4, error:"" } }));
+var x = xhrs.pop();
+assert.equal(x.url, "details.json?seq=4");
+var chapters = [];
+var i;
+for (i = 0; i < 8; i++) { chapters.push({ start:i * 100, title:"Chapter " + i }); }
+x.respond({ id:"lex", title:"#506 Superintelligence", feed:"Lex", pubDate:1797600000, duration:14000,
+    chapters:chapters, notes:"First paragraph.\n\nSecond paragraph with a link https://lexfridman.com" });
+var body = elements["overlay-body"].innerHTML;
+assert(/#506 Superintelligence/.test(body) && /8 chapters/.test(body));
+assert(/class="chapter-choice current" data-chapter-at="700"/.test(body), "chapter playing now is marked");
+assert(/data-chapter-at="600"/.test(body) && !/data-chapter-at="500"/.test(body), "opens on the page with the current chapter");
+assert(/2 \/ 3/.test(body), "two chapter pages and one notes page");
+context.render(detailsData({ details:{ id:"lex", state:"ready", seq:4, error:"" } }));
+assert.equal(xhrs.length, 0, "a loaded document is not fetched again");
+overlayTap({ "data-details-nav":"next" });
+body = elements["overlay-body"].innerHTML;
+assert(/First paragraph\.<br><br>Second paragraph/.test(body), "notes keep paragraphs");
+assert(/3 \/ 3/.test(body) && /data-details-nav="next" disabled/.test(body));
+context.pageContent(-1);
+assert(/data-chapter-at="600"/.test(elements["overlay-body"].innerHTML), "page keys turn details pages");
+context.pageContent(-1);
+assert(/data-chapter-at="0"/.test(elements["overlay-body"].innerHTML));
+var span = { tagName:"SPAN", attrs:{}, getAttribute:function () { return null; },
+    parentNode:fakeTarget({ "data-chapter-at":"146" }) };
+span.parentNode.tagName = "BUTTON";
+elements["overlay-body"].listeners.mousedown({ target:span }); flush();
+var seek = sent.pop();
+assert.equal(seek.op, "play_seek_to", "tapping a chapter of the playing episode seeks");
+assert.equal(seek.position, 146);
+assert.equal(context.kpodState.overlayKind, "", "a chapter tap closes Details");
+
+context.onListTap(fakeTarget({ "data-op":"details", "data-id":"other" }));
+assert.equal(sent.pop().id, "other");
+context.render(detailsData({ details:{ id:"other", state:"ready", seq:5, error:"" } }));
+xhrs.pop().respond({ id:"other", title:"Other", feed:"Lex", chapters:[{ start:0, title:"A" }, { start:60, title:"B" }], notes:"" });
+assert(!/chapter-choice current/.test(elements["overlay-body"].innerHTML), "no current chapter for another episode");
+overlayTap({ "data-chapter-at":"60" });
+var start = sent.pop();
+assert.equal(start.op, "play_start"); assert.equal(start.id, "other"); assert.equal(start.at, 60);
+
+context.onListTap(fakeTarget({ "data-op":"details", "data-id":"ex1" }));
+sent.pop();
+context.render(detailsData({ details:{ id:"ex1", state:"error", seq:5, error:"This episode is no longer in the catalog." } }));
+assert(/no longer in the catalog/.test(elements["overlay-body"].innerHTML));
+context.closeOverlay();
+context.onListTap(fakeTarget({ "data-op":"details", "data-id":"ex1" }));
+sent.pop();
+context.render(detailsData({ details:{ id:"ex1", state:"ready", seq:6, error:"" } }));
+xhrs.pop().respond({ id:"ex1", title:"Explore ep", feed:"Lex", chapters:[], notes:"" });
+assert(/No show notes yet/.test(elements["overlay-body"].innerHTML));
+assert(!/details-pager/.test(elements["overlay-body"].innerHTML));
+context.closeOverlay();
+
+var pages = context.splitNotes("one\n\n\n\ntwo\nthree\nfour", 3, 10);
+assert.deepEqual(pages, ["one\n\ntwo", "three\nfour"], "blank lines count as rows and collapse");
+pages = context.splitNotes("a\nb\nLinks:\nhttp://x", 3, 20);
+assert.deepEqual(pages, ["a\nb", "Links:\nhttp://x"], "a heading moves to the next page");
+pages = context.splitNotes(new Array(60).join("word "), 2, 20);
+assert(pages.length > 1 && pages.every(function (p) {
+    return p.split("\n").length <= 2 && p.split("\n").every(function (l) { return l.length <= 40; });
+}), JSON.stringify(pages));
+pages = context.splitNotes("x".repeat ? "x".repeat(25) : "xxxxxxxxxxxxxxxxxxxxxxxxx", 1, 10);
+assert.deepEqual(pages, ["xxxxxxxxxx", "xxxxxxxxxx", "xxxxx"], "long words are cut");
+assert(/\.details-page \{ height: 15em; overflow: hidden; \}/.test(fs.readFileSync("kpm/waf/style.css", "utf8")),
+    "a fixed page height keeps the pager in place");
 console.log("Kpod WAF E2E: script order, rendering, commands, paging, and overlays OK");

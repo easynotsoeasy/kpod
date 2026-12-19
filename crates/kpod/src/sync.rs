@@ -11,6 +11,7 @@
 use crate::catalog::{self, CatalogEpisode};
 use crate::config::Config;
 use crate::index::{self, IndexedEpisode};
+use crate::notes;
 use crate::opml::{self, FeedSpec};
 use crate::playlist::Playlist;
 use crate::rss;
@@ -181,6 +182,7 @@ fn merge_index_into_catalog(catalog: &mut Vec<CatalogEpisode>, index: &[IndexedE
             pub_date: e.pub_date,
             transcript_url: None,
             transcript_type: None,
+            chapters_url: None,
         });
     }
 }
@@ -317,6 +319,38 @@ pub fn publish_views(
             s.explore.items = explore_items;
         }
     });
+}
+
+/// Write notes for the episodes of `feed_id` the catalog kept.
+fn store_notes(
+    catalog: &[CatalogEpisode],
+    feed_id: &str,
+    raw_notes: &[(String, &str)],
+    log_path: &Path,
+) {
+    let kept: std::collections::HashSet<&str> = catalog
+        .iter()
+        .filter(|e| e.feed_id == feed_id)
+        .map(|e| e.id.as_str())
+        .collect();
+    let dir = Path::new(crate::NOTES_DIR);
+    let mut written = 0;
+    for (id, raw) in raw_notes {
+        if raw.is_empty() || !kept.contains(id.as_str()) {
+            continue;
+        }
+        match notes::store(dir, id, raw) {
+            Ok(true) => written += 1,
+            Ok(false) => {}
+            Err(e) => {
+                log_line(log_path, &format!("warning: could not write notes: {e}"));
+                return;
+            }
+        }
+    }
+    if written > 0 {
+        log_line(log_path, &format!("notes written: {written}"));
+    }
 }
 
 fn persist_catalog(catalog: &[CatalogEpisode], log_path: &Path) {
@@ -528,7 +562,13 @@ pub fn run_sync(
             queue_ids = eps.iter().map(|ep| ep.id.clone()).collect();
         }
         let n = eps.len();
+        let raw_notes: Vec<(String, &str)> = eps
+            .iter()
+            .zip(parsed.episodes.iter())
+            .map(|(c, e)| (c.id.clone(), e.notes.as_str()))
+            .collect();
         catalog::replace_feed(&mut catalog_entries, &f.feed_id, eps);
+        store_notes(&catalog_entries, &f.feed_id, &raw_notes, log_path);
         f.last_sync_at = Some(now_epoch());
         log_line(
             log_path,
@@ -543,6 +583,13 @@ pub fn run_sync(
         *guard = catalog_entries.clone();
     }
     persist_catalog(&catalog_entries, log_path);
+    let pruned = notes::prune(
+        Path::new(crate::NOTES_DIR),
+        catalog_entries.iter().map(|e| e.id.as_str()),
+    );
+    if pruned > 0 {
+        log_line(log_path, &format!("notes pruned: {pruned}"));
+    }
 
     let auto_added = {
         let mut pl = playlist.lock().unwrap_or_else(|p| p.into_inner());
@@ -825,6 +872,7 @@ mod tests {
             pub_date: None,
             transcript_url: None,
             transcript_type: None,
+            chapters_url: None,
         };
         let old = IndexedEpisode {
             id: "old".into(),
@@ -859,6 +907,7 @@ mod tests {
             pub_date: Some(pub_date),
             transcript_url: None,
             transcript_type: None,
+            chapters_url: None,
         }
     }
 
@@ -952,6 +1001,7 @@ mod tests {
             pub_date: None,
             transcript_url: None,
             transcript_type: None,
+            chapters_url: None,
         }];
         let idx = vec![IndexedEpisode {
             id: "a".into(),

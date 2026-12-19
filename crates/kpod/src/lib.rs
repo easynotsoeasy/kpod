@@ -11,12 +11,14 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 pub mod bluetooth;
 pub mod catalog;
+pub mod chapters;
 pub mod command;
 pub mod config;
 pub mod headset;
 pub mod http;
 pub mod index;
 pub mod library;
+pub mod notes;
 pub mod opml;
 pub mod playback;
 pub mod playlist;
@@ -31,6 +33,8 @@ pub mod transcript;
 pub const EPISODES_ROOT: &str = "/mnt/us/kpod/episodes";
 /// Package var dir (config.json, index.json, sync_log.txt live here).
 pub const VAR_DIR: &str = "/mnt/us/kpod/var";
+/// Show notes, one file per episode (`notes::notes_path`).
+pub const NOTES_DIR: &str = "/mnt/us/kpod/var/notes";
 /// OPML subscription file. Created or appended when the user adds a show;
 /// an existing export is kept and only new feed URLs are inserted.
 pub const SUBSCRIPTIONS_OPML: &str = "/mnt/us/kpod/var/subscriptions.opml";

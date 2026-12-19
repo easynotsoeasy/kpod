@@ -300,7 +300,7 @@ pub(crate) fn dispatch(rx: Receiver<Op>) {
                     });
                 }
             }
-            Op::PlayStart { id } => {
+            Op::PlayStart { id, at } => {
                 if super::sleep_timer().expire(super::now_ms()) {
                     super::publish_sleep();
                 }
@@ -314,6 +314,9 @@ pub(crate) fn dispatch(rx: Receiver<Op>) {
                         persist_playlist_locked();
                         if added {
                             super::prefetch_transcript(&pid);
+                        }
+                        if let Some(at) = at {
+                            start_at(&pid, at);
                         }
                         request_play(pid);
                     }
@@ -343,6 +346,7 @@ pub(crate) fn dispatch(rx: Receiver<Op>) {
             Op::PlaySeek { delta } => seek_by(delta),
             Op::PlaySeekTo { position } => seek_to(position),
             Op::SleepSet { minutes, mode } => set_sleep(minutes, &mode),
+            Op::DetailsOpen { id } => super::details::open(id),
             Op::SleepCancel => {
                 super::sleep_timer().cancel();
                 super::publish_sleep();
@@ -399,6 +403,23 @@ fn seek_to(position: i64) {
         s.play_position = target;
     });
     super::remember_progress(true);
+}
+
+/// Make `id` start (or continue) from `at` seconds: a seek for the current
+/// episode, saved progress for another.
+fn start_at(id: &str, at: u64) {
+    let current = super::lock_status(super::status_mutex()).current_id == id;
+    if current {
+        seek_to(at as i64);
+        return;
+    }
+    let changed = {
+        let mut pl = playlist_mutex().lock().unwrap_or_else(|p| p.into_inner());
+        pl.set_progress(id, at)
+    };
+    if changed {
+        persist_playlist_locked();
+    }
 }
 
 /// Wake at the deadline and drop the timer if nothing is playing then.

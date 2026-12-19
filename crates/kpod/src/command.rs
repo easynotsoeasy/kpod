@@ -31,8 +31,15 @@ pub enum Op {
         #[serde(default)]
         offset: u64,
     },
+    /// Play `id` (empty: the current episode), from `at` seconds if given.
     PlayStart {
         #[serde(default)]
+        id: String,
+        #[serde(default)]
+        at: Option<u64>,
+    },
+    /// Write the episode's details (notes, chapters) for the WAF.
+    DetailsOpen {
         id: String,
     },
     PlayStop,
@@ -91,7 +98,7 @@ mod tests {
             Op::SyncNow
         ));
         assert!(
-            matches!(serde_json::from_str::<Op>(r#"{"op":"play_start"}"#).unwrap(), Op::PlayStart { id } if id.is_empty())
+            matches!(serde_json::from_str::<Op>(r#"{"op":"play_start"}"#).unwrap(), Op::PlayStart { id, at: None } if id.is_empty())
         );
         assert!(
             matches!(serde_json::from_str::<Op>(r#"{"op":"explore_query"}"#).unwrap(), Op::ExploreQuery { query, feed, offset } if query.is_empty() && feed.is_empty() && offset == 0)
@@ -99,6 +106,13 @@ mod tests {
         assert!(
             matches!(serde_json::from_str::<Op>(r#"{"op":"transcript_open","id":"ep"}"#).unwrap(), Op::TranscriptOpen { id } if id == "ep")
         );
+        assert!(
+            matches!(serde_json::from_str::<Op>(r#"{"op":"play_start","id":"ep","at":754}"#).unwrap(), Op::PlayStart { id, at: Some(754) } if id == "ep")
+        );
+        assert!(
+            matches!(serde_json::from_str::<Op>(r#"{"op":"details_open","id":"ep"}"#).unwrap(), Op::DetailsOpen { id } if id == "ep")
+        );
+        assert!(serde_json::from_str::<Op>(r#"{"op":"details_open"}"#).is_err());
         assert!(serde_json::from_str::<Op>(r#"{"op":"unknown"}"#).is_err());
         assert!(matches!(
             serde_json::from_str::<Op>(r#"{"op":"play_seek","delta":-15}"#).unwrap(),

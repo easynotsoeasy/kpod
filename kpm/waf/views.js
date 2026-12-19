@@ -42,6 +42,30 @@ function currentItem(data) {
     return pl.length ? pl[0] : null;
 }
 
+/* The current episode's chapter at the play position, or null. */
+function currentChapter(data, item) {
+    var list = data.chapters || [];
+    if (!item || !list.length || data.chaptersId !== item.id) { return null; }
+    var pos = data.playPosition || 0;
+    var found = null;
+    var i;
+    for (i = 0; i < list.length; i++) {
+        if (list[i].start <= pos) { found = { index: i, chapter: list[i] }; }
+    }
+    return found;
+}
+
+function renderChapterLine(data, item) {
+    var el = byId("np-chapter");
+    if (!el) { return; }
+    var cur = currentChapter(data, item);
+    var label = cur ? cur.chapter.title : "";
+    if (kpodState.chapterLabel === label) { return; }
+    kpodState.chapterLabel = label;
+    el.innerHTML = label ? esc(label) : "";
+    el.style.display = label ? "" : "none";
+}
+
 function renderPlayer(data) {
     var item = currentItem(data);
     var titleEl = byId("np-title");
@@ -51,6 +75,7 @@ function renderPlayer(data) {
     var playBtn = byId("btn-play");
 
     if (!item) {
+        renderChapterLine(data, null);
         titleEl.innerHTML = "Nothing queued";
         metaEl.innerHTML = "Open Explore to add an episode.";
         timeEl.innerHTML = "\u00a0";
@@ -62,6 +87,7 @@ function renderPlayer(data) {
     }
 
     titleEl.innerHTML = esc(item.title);
+    renderChapterLine(data, item);
     var meta = [];
     if (item.feed) {
         meta.push(esc(item.feed));
@@ -206,6 +232,7 @@ function episodeRow(e, inPlaylist, playing, index, total) {
                 '" title="Move from position ' + index + '" aria-label="Move from position ' +
                 index + '">' + index + '</button>';
         }
+        actions += iconBtn("details", id, "&#xF05A;", "Details");
         actions += iconBtn("remove", id, "&#xF1F8;", "Remove");
     } else if (e.inPlaylist) {
         actions += '<span class="noplay">in playlist</span>';
@@ -216,6 +243,9 @@ function episodeRow(e, inPlaylist, playing, index, total) {
             e.queueState === "error" ? "Retry" : "Add to queue");
     } else {
         actions += '<span class="noplay">mp3 only</span>';
+    }
+    if (!inPlaylist) {
+        actions += iconBtn("details", id, "&#xF05A;", "Details");
     }
     var html = '<div class="row' + (inPlaylist && e.current ? " current" : "") + '">';
     html += '<div class="buttons">' + actions + '</div>';
@@ -358,6 +388,7 @@ function render(data) {
         renderNowTranscript(data);
         fitTranscript();
     }
+    detailsStatus(data);
 }
 
 function applyCompact(on) {

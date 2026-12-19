@@ -22,6 +22,9 @@ var KPOD_ID = "dev.qingshan.kpodd";
 var PRESS_FLASH_MS = 300;
 var PLAYLIST_PAGE_SIZE = 10;
 var POSITION_PAGE_SIZE = 10;
+var DETAILS_CHAPTERS_PER_PAGE = 6;
+var DETAILS_NOTES_ROWS = 13;
+var DETAILS_ROW_CHARS = 70;
 
 var refreshTimer = null;
 
@@ -48,7 +51,13 @@ var kpodState = {
     panel: "transcript",
     compact: false,
     compactKnown: false,
-    fitting: false
+    fitting: false,
+    detailsId: "",
+    detailsSeq: -1,
+    detailsDoc: null,
+    detailsPage: 0,
+    detailsLoading: -1,
+    chapterLabel: ""
 };
 
 function sendCmd(op) {
