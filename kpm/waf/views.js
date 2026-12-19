@@ -127,6 +127,33 @@ function renderSync(data) {
     btn.setAttribute("aria-label", btn.title);
 }
 
+/* Short sleep-timer label: "Sleep", "Sleep 23m", "Sleep: end", "Sleep: ch". */
+function sleepLabel(data, nowMs) {
+    var sl = (data && data.sleep) || {};
+    if (sl.mode === "timer" && sl.deadline) {
+        var left = Math.ceil((sl.deadline * 1000 - nowMs) / 60000);
+        return "Sleep " + (left < 1 ? 1 : left) + "m";
+    }
+    if (sl.mode === "episode") { return "Sleep: end"; }
+    if (sl.mode === "chapter") { return "Sleep: ch"; }
+    return "Sleep";
+}
+
+function renderSleep(data) {
+    var btn = byId("btn-sleep");
+    if (!btn) {
+        return;
+    }
+    var label = sleepLabel(data, new Date().getTime());
+    var html = '<span class="button-icon">&#xF186;</span> ' + label;
+    if (kpodState.sleepLabel !== label) {
+        kpodState.sleepLabel = label;
+        btn.innerHTML = html;
+    }
+    var on = !!(data.sleep && data.sleep.mode);
+    btn.className = on ? "sleep on" : "sleep";
+}
+
 function renderPager(el, page, pageCount, opPrev, opNext) {
     if (!el) {
         return;
@@ -309,6 +336,7 @@ function render(data) {
 
     renderPlayer(data);
     renderSync(data);
+    renderSleep(data);
     renderPlaylist(data);
     renderExplore(data);
     if (!kpodState.compactKnown && typeof data.compact === "boolean") {

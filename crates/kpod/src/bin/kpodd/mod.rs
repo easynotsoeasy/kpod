@@ -6,6 +6,7 @@ use kpodd::catalog::{self, CatalogEpisode};
 use kpodd::config::{self, Config};
 use kpodd::index::{self, IndexedEpisode};
 use kpodd::playlist::{self, Playlist};
+use kpodd::sleep::SleepTimer;
 use kpodd::status::Status;
 use kpodd::sync::{self, log_line};
 use kpodd::{
@@ -40,6 +41,30 @@ static STATUS: OnceLock<Mutex<Status>> = OnceLock::new();
 static INDEX: OnceLock<Mutex<Vec<IndexedEpisode>>> = OnceLock::new();
 static CATALOG: OnceLock<Mutex<Vec<CatalogEpisode>>> = OnceLock::new();
 static PLAYLIST: OnceLock<Mutex<Playlist>> = OnceLock::new();
+static SLEEP: Mutex<SleepTimer> = Mutex::new(SleepTimer { mode: None });
+
+fn sleep_timer() -> std::sync::MutexGuard<'static, SleepTimer> {
+    SLEEP.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+/// Unix milliseconds: the sleep timer's clock.
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// Copy the sleep timer into status.json.
+fn publish_sleep() {
+    let view = sleep_timer().view(current_config().debug_sleep);
+    set_status(|s| s.sleep = view);
+}
+
+/// Chapter start times (seconds) of the current episode. None are known yet.
+fn current_chapter_starts() -> Vec<u64> {
+    Vec::new()
+}
 
 fn status_mutex() -> &'static Mutex<Status> {
     STATUS.get_or_init(|| Mutex::new(Status::default()))
@@ -267,6 +292,7 @@ pub(super) fn initialize() {
     if let Some(id) = current {
         report_playback(&id, saved > 0);
     }
+    publish_sleep();
     log_line(Path::new(LOG_PATH), "daemon start");
     if !current_config().queue_url.is_empty() {
         worker::start_job(worker::Job::Sync);

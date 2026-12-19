@@ -21,6 +21,7 @@ pub mod playback;
 pub mod playlist;
 pub mod queue;
 pub mod rss;
+pub mod sleep;
 pub mod status;
 pub mod sync;
 pub mod transcript;

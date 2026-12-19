@@ -49,6 +49,10 @@ button.primary:active { background: #fff; color: #000; }
 .action-row button { min-width: 3.2em; height: 2em; border: 1px solid #000; background: #fff; color: #000; font: bold 0.72em Arial, sans-serif; margin: 0 0.12em 0.1em; padding: 0 0.5em; }
 .action-row button.sync { float: right; min-width: 6.5em; }
 .action-row button.on { background: #000; color: #fff; }
+.action-row button.sleep { float: right; min-width: 6em; }
+.sleep-choices { max-width: 22em; }
+.sleep-choice { display: block; width: 100%; margin: 0 0 0.45em; padding: 0.6em 0.5em; border: 1px solid #000; background: #fff; color: #000; font: bold 0.85em Arial, sans-serif; text-align: left; }
+.sleep-choice.selected { background: #000; color: #fff; }
 .compact .np-title, .compact .player-meta, .compact .bar-hit, .compact .np-time { display: none; }
 .compact .player { padding: 0.2em 0.3em; margin-bottom: 0.15em; }
 .compact .transport { border-top: 0; padding-top: 0; }

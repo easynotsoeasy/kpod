@@ -185,11 +185,13 @@ pub fn clamp_seek(target: i64, duration: u64) -> u64 {
     }
 }
 
-/// How a `play_file` call ended. `Seek` means reopen the same file at that second.
+/// How a `play_file` call ended. `Seek` means reopen the same file at that
+/// second; `Sleep` means the sleep timer stopped it.
 pub enum PlayEnd {
     Finished,
     Stopped,
     Seek(u64),
+    Sleep,
 }
 
 static SEEK_TO: AtomicI64 = AtomicI64::new(-1);
@@ -375,6 +377,7 @@ pub fn play_file(
     path: &Path,
     start_secs: u64,
     gst_pref: &str,
+    tick: &dyn Fn(u64) -> crate::sleep::Tick,
     stop: &AtomicBool,
     status: &Mutex<Status>,
     log_path: &Path,
@@ -459,9 +462,15 @@ pub fn play_file(
             break;
         }
         match decoder.next_frame() {
-            Ok(f) => {
+            Ok(mut f) => {
                 let n = f.data.len() as u64 / channels as u64;
                 if frames_played >= skip_until {
+                    let t = tick(frames_played * 1000 / rate as u64);
+                    if t.stop {
+                        end = PlayEnd::Sleep;
+                        break;
+                    }
+                    crate::sleep::apply_gain(&mut f.data, t.gain);
                     if let Err(e) = write_frame(&f) {
                         // The sink closing while frames remain = the output went
                         // away (speaker disconnected, EOS race). Not an error the
@@ -511,6 +520,7 @@ pub fn play_file(
     if !matches!(end, PlayEnd::Seek(_)) {
         mutate_status(status, on_update, |s| {
             s.playing = false;
+            s.play_position = frames_played / rate as u64;
         });
     }
     if !matches!(end, PlayEnd::Seek(_)) {
@@ -518,10 +528,10 @@ pub fn play_file(
             log_path,
             &format!(
                 "playback {}: {} ({}s of {}Hz/{}ch, {})",
-                if matches!(end, PlayEnd::Stopped) {
-                    "stopped"
-                } else {
-                    "done"
+                match end {
+                    PlayEnd::Stopped => "stopped",
+                    PlayEnd::Sleep => "stopped by sleep timer",
+                    _ => "done",
                 },
                 path.display(),
                 frames_played / rate as u64,

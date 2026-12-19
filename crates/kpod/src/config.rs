@@ -15,6 +15,10 @@ fn default_true() -> bool {
     true
 }
 
+fn default_rewind() -> u64 {
+    30
+}
+
 /// Default global episode cap (newest N across all feeds).
 pub fn default_max_episodes() -> u64 {
     20
@@ -46,6 +50,12 @@ pub struct Config {
     /// play queue to the user.
     #[serde(default = "default_true")]
     pub auto_queue_latest: bool,
+    /// Seconds to step back when the sleep timer stops playback.
+    #[serde(default = "default_rewind")]
+    pub rewind_on_resume: u64,
+    /// Adds a 1-minute choice to the sleep picker, for testing.
+    #[serde(default)]
+    pub debug_sleep: bool,
 }
 
 impl Default for Config {
@@ -58,6 +68,8 @@ impl Default for Config {
             queue_token: String::new(),
             gst: String::new(),
             auto_queue_latest: true,
+            rewind_on_resume: default_rewind(),
+            debug_sleep: false,
         }
     }
 }
@@ -117,6 +129,8 @@ mod tests {
             queue_token: String::new(),
             gst: "1.0".into(),
             auto_queue_latest: false,
+            rewind_on_resume: 45,
+            debug_sleep: false,
         };
         save(&path, &cfg).expect("save");
         assert_eq!(load(&path), cfg);
@@ -132,6 +146,7 @@ mod tests {
             load(&path).auto_queue_latest,
             "missing key keeps auto-queue on"
         );
+        assert_eq!(load(&path).rewind_on_resume, 30);
         let _ = fs::remove_dir_all(&dir);
     }
 }

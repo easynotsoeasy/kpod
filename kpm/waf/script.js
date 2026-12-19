@@ -274,6 +274,7 @@ document.addEventListener("DOMContentLoaded", function () {
         byId("bar-fill").style.width = Math.floor(frac * 100) + "%";
         sendCmd({ op: "play_seek_to", position: Math.floor(frac * dur) });
     });
+    bindTap(byId("btn-sleep"), openSleepPicker);
     bindTap(byId("btn-sync"), function () {
         sendCmd({ op: isSyncing(kpodState.lastData) ? "sync_stop" : "sync_now" });
     });
@@ -333,6 +334,22 @@ document.addEventListener("DOMContentLoaded", function () {
     byId("overlay-body").addEventListener("mousedown", function (ev) {
         var target = ev.target || ev.srcElement;
         if (!target || !target.getAttribute || target.disabled) {
+            return;
+        }
+        if (kpodState.overlayKind === "sleep") {
+            var mins = target.getAttribute("data-sleep-minutes");
+            var mode = target.getAttribute("data-sleep-mode");
+            if (!mins && !mode) { return; }
+            flashThen(target, function () {
+                closeOverlay();
+                if (mins) {
+                    sendCmd({ op: "sleep_set", minutes: Number(mins) });
+                } else if (mode === "off") {
+                    sendCmd({ op: "sleep_cancel" });
+                } else {
+                    sendCmd({ op: "sleep_set", mode: mode });
+                }
+            });
             return;
         }
         if (kpodState.overlayKind === "position") {

@@ -354,10 +354,12 @@ fn run_job(job: Job) {
                         write_status_file();
                         remember_progress(false);
                     };
+                    let tick = |pos_ms: u64| super::sleep_timer().tick(super::now_ms(), pos_ms);
                     match playback::play_file(
                         &path,
                         start,
                         &current_config().gst,
+                        &tick,
                         &PLAY_STOP,
                         status_mutex(),
                         log_path,
@@ -372,6 +374,19 @@ fn run_job(job: Job) {
                             remember_progress(true);
                             break;
                         }
+                        Ok(playback::PlayEnd::Sleep) => {
+                            let rewind = current_config().rewind_on_resume;
+                            set_status(|s| {
+                                s.play_position =
+                                    kpodd::sleep::resume_position(s.play_position, rewind);
+                            });
+                            remember_progress(true);
+                            super::sleep_timer().cancel();
+                            super::publish_sleep();
+                            PLAY_STOP.store(true, Ordering::SeqCst);
+                            log_line(log_path, "sleep timer stopped playback");
+                            break;
+                        }
                         Ok(playback::PlayEnd::Finished) => {
                             // Pause kills the sink, which can look like end-of-stream.
                             if PLAY_STOP.load(Ordering::SeqCst) {
@@ -383,6 +398,12 @@ fn run_job(job: Job) {
                             });
                             remember_progress(true);
                             super::report_playback(&id, false);
+                            if super::sleep_timer().stops_at_episode_end() {
+                                super::sleep_timer().cancel();
+                                super::publish_sleep();
+                                PLAY_STOP.store(true, Ordering::SeqCst);
+                                log_line(log_path, "sleep timer: stopped at end of episode");
+                            }
                             break;
                         }
                         Err(err) => {

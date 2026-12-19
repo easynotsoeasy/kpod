@@ -301,6 +301,9 @@ pub(crate) fn dispatch(rx: Receiver<Op>) {
                 }
             }
             Op::PlayStart { id } => {
+                if super::sleep_timer().expire(super::now_ms()) {
+                    super::publish_sleep();
+                }
                 match resolve_play_id(&id) {
                     Some(pid) => {
                         // Queue it if the user hit Play on an Explore row.
@@ -321,6 +324,8 @@ pub(crate) fn dispatch(rx: Receiver<Op>) {
             }
             Op::PlayStop => {
                 *play_skip() = None;
+                super::sleep_timer().cancel();
+                super::publish_sleep();
                 set_status(|s| {
                     s.state = status::STATE_STOPPING.to_string();
                 });
@@ -339,6 +344,12 @@ pub(crate) fn dispatch(rx: Receiver<Op>) {
             }
             Op::PlaySeek { delta } => seek_by(delta),
             Op::PlaySeekTo { position } => seek_to(position),
+            Op::SleepSet { minutes, mode } => set_sleep(minutes, &mode),
+            Op::SleepCancel => {
+                super::sleep_timer().cancel();
+                super::publish_sleep();
+                log_line(Path::new(LOG_PATH), "sleep timer off");
+            }
             Op::BtToggle => super::bluetooth::toggle(),
             Op::UiSet { compact } => {
                 let mut cfg = config::load(Path::new(CONFIG_PATH));
@@ -384,10 +395,40 @@ fn seek_to(position: i64) {
     if playing {
         playback::request_seek(target);
     }
+    super::sleep_timer().on_seek(target * 1000);
+    super::publish_sleep();
     set_status(|s| {
         s.play_position = target;
     });
     super::remember_progress(true);
+}
+
+fn set_sleep(minutes: Option<u64>, mode: &str) {
+    let result = match (minutes, mode) {
+        (Some(m), _) => {
+            super::sleep_timer().set_minutes(m.clamp(1, 600), super::now_ms());
+            Ok(format!("{} min", m.clamp(1, 600)))
+        }
+        (None, "episode") => {
+            super::sleep_timer().set_end_of_episode();
+            Ok("end of episode".to_string())
+        }
+        (None, "chapter") => {
+            let (pos, dur, _) = play_state();
+            let starts = super::current_chapter_starts();
+            super::sleep_timer()
+                .set_end_of_chapter(starts, dur, pos * 1000)
+                .map(|()| "end of chapter".to_string())
+        }
+        _ => Err("sleep_set needs minutes or a mode".to_string()),
+    };
+    match result {
+        Ok(what) => {
+            super::publish_sleep();
+            log_line(Path::new(LOG_PATH), &format!("sleep timer: {what}"));
+        }
+        Err(error) => set_status(|s| s.last_error = Some(error)),
+    }
 }
 
 fn set_transcript_wait(id: &str, message: &str) -> bool {

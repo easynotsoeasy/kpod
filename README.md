@@ -71,6 +71,7 @@ played time next to the episode length.
 | −10m / −5m / +5m / +10m | Skip by minutes |
 | Progress bar | Tap to jump to that point |
 | Sync | Refresh feeds and download Up next; tap again to stop |
+| Sleep (moon) | Sleep timer: 15–90 minutes, end of episode, end of chapter, or off |
 | Play | Play or pause the current episode |
 | Bluetooth | Connect the paired speaker, or disconnect it |
 | Up next | The play queue |
@@ -80,6 +81,11 @@ played time next to the episode length.
 The line under the player is the transcript. It follows playback. The
 highlighted sentence is underlined. Feed transcripts (plain text, WebVTT,
 SRT, or JSON) are used when the feed provides one.
+
+The sleep timer runs in the background service, so it works with the screen
+off. It fades out over the last 10 seconds, stops, saves the position a little
+earlier (`rewindOnResume`), and lets the Kindle sleep. End of episode does not
+start the next one. Pausing cancels the timer.
 
 While audio is playing, kpod defers system suspend after the screen saver
 appears. The screen can stay off during playback. Stopping playback releases
@@ -126,6 +132,8 @@ The publisher also hosts the personal queue API and private RSS feed; see its
 | --- | --- | --- |
 | `autoQueueLatest` | `true` | OPML sync queues each show's newest episode. `false` leaves Up next to you; sync still refreshes Explore and downloads what is queued. |
 | `gst` | `""` | Audio sink. Empty tries `gst-launch-0.10`, then `gst-launch-1.0`. `"1.0"` prefers 1.0. |
+| `rewindOnResume` | `30` | Seconds to step back when the sleep timer stops playback. |
+| `debugSleep` | `false` | Adds a 1-minute choice to the sleep picker, for testing. |
 
 ## Storage and upgrades
 

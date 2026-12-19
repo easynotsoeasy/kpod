@@ -93,6 +93,38 @@ function renderPagePicker() {
     byId("overlay-body").innerHTML = html;
 }
 
+function sleepChoice(attr, value, label, selected) {
+    return '<button type="button" class="sleep-choice' + (selected ? ' selected' : '') + '" ' +
+        attr + '="' + value + '">' + label + '</button>';
+}
+
+function openSleepPicker() {
+    var data = kpodState.lastData;
+    if (!data) { return; }
+    if (kpodState.overlayKind) { closeOverlay(); return; }
+    var sl = data.sleep || {};
+    var html = '<div class="sleep-choices">';
+    var minutes = [15, 30, 45, 60, 90];
+    var i;
+    if (sl.debug) {
+        html += sleepChoice("data-sleep-minutes", 1, "1 min (test)", sl.mode === "timer" && sl.minutes === 1);
+    }
+    for (i = 0; i < minutes.length; i++) {
+        html += sleepChoice("data-sleep-minutes", minutes[i], minutes[i] + " min",
+            sl.mode === "timer" && sl.minutes === minutes[i]);
+    }
+    html += sleepChoice("data-sleep-mode", "episode", "End of episode", sl.mode === "episode");
+    if (data.chapters && data.chapters.length) {
+        html += sleepChoice("data-sleep-mode", "chapter", "End of chapter", sl.mode === "chapter");
+    }
+    html += sleepChoice("data-sleep-mode", "off", "Off", !sl.mode);
+    html += '</div>';
+    byId("overlay-title").innerHTML = "Sleep timer";
+    byId("overlay-body").innerHTML = html;
+    byId("overlay").style.display = "";
+    kpodState.overlayKind = "sleep";
+}
+
 function openFeedPicker() {
     if (!kpodState.lastData) {
         return;

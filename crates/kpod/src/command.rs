@@ -48,6 +48,14 @@ pub enum Op {
         #[serde(default)]
         position: i64,
     },
+    /// Start the sleep timer: `minutes`, or `mode` `"episode"` / `"chapter"`.
+    SleepSet {
+        #[serde(default)]
+        minutes: Option<u64>,
+        #[serde(default)]
+        mode: String,
+    },
+    SleepCancel,
     /// Connect the paired Bluetooth speaker, or disconnect it if it is already up.
     BtToggle,
     /// Remember compact or full player chrome.
@@ -99,6 +107,18 @@ mod tests {
         assert!(matches!(
             serde_json::from_str::<Op>(r#"{"op":"play_seek_to","position":754}"#).unwrap(),
             Op::PlaySeekTo { position: 754 }
+        ));
+        assert!(matches!(
+            serde_json::from_str::<Op>(r#"{"op":"sleep_set","minutes":30}"#).unwrap(),
+            Op::SleepSet { minutes: Some(30), mode } if mode.is_empty()
+        ));
+        assert!(matches!(
+            serde_json::from_str::<Op>(r#"{"op":"sleep_set","mode":"episode"}"#).unwrap(),
+            Op::SleepSet { minutes: None, mode } if mode == "episode"
+        ));
+        assert!(matches!(
+            serde_json::from_str::<Op>(r#"{"op":"sleep_cancel"}"#).unwrap(),
+            Op::SleepCancel
         ));
         assert!(matches!(
             serde_json::from_str::<Op>(r#"{"op":"ui_set","compact":true}"#).unwrap(),

@@ -136,6 +136,8 @@ pub struct Status {
     /// Latest podcast-directory search shown by Add show.
     #[serde(default)]
     pub library: LibraryView,
+    #[serde(default)]
+    pub sleep: crate::sleep::SleepView,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -223,6 +225,7 @@ impl Default for Status {
             explore: ExploreView::default(),
             transcript: TranscriptView::default(),
             library: LibraryView::default(),
+            sleep: crate::sleep::SleepView::default(),
         }
     }
 }
@@ -310,6 +313,7 @@ mod tests {
             "explore",
             "transcript",
             "library",
+            "sleep",
         ];
         for k in expected_keys {
             assert!(obj.contains_key(k), "missing key {k} in {}", json);
