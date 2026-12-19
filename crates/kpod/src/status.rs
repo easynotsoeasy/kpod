@@ -91,6 +91,9 @@ impl Default for ExploreView {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {
+    /// Daemon package version; an open page with other `?v=` assets reloads.
+    #[serde(default)]
+    pub version: String,
     pub state: String,
     pub phase: String,
     /// True while the daemon is streaming an episode to the audio sink.
@@ -194,6 +197,7 @@ pub struct TranscriptView {
 impl Default for Status {
     fn default() -> Self {
         Status {
+            version: env!("CARGO_PKG_VERSION").to_string(),
             state: STATE_IDLE.to_string(),
             phase: PHASE_IDLE.to_string(),
             playing: false,
@@ -280,6 +284,7 @@ mod tests {
         let v: serde_json::Value = serde_json::from_str(&json).expect("valid JSON");
         let obj = v.as_object().expect("object");
         let expected_keys = [
+            "version",
             "state",
             "phase",
             "downloaded",
@@ -311,6 +316,7 @@ mod tests {
         }
         assert!(!obj.contains_key("episodes"));
         assert_eq!(obj["state"], "running");
+        assert_eq!(obj["version"], env!("CARGO_PKG_VERSION"));
         assert_eq!(obj["maxEpisodes"], 10);
         assert_eq!(obj["feeds"][0]["id"], "Radio Lab");
         let pl = obj["playlist"].as_array().expect("array");

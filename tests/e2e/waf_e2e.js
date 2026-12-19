@@ -24,13 +24,19 @@ function makeElement(id) {
 }
 markup.replace(/\bid="([^"]+)"/g, function (_, id) { makeElement(id); });
 var docListeners = {};
-var document = { addEventListener:function (kind, fn) {
+var replaced = [];
+var fakeWindow = { location:{ href:"file:///var/local/mesquite/kpod/index.html",
+    replace:function (url) { replaced.push(url); this.href = url; } } };
+var scriptVersion = (markup.match(/core\.js\?v=([^"]+)/) || [])[1];
+var document = { getElementsByTagName:function (tag) {
+    return tag === "script" ? [{ src:"core.js?v=" + scriptVersion }] : [];
+}, addEventListener:function (kind, fn) {
     if (kind === "DOMContentLoaded") { domReady = fn; }
     if (!docListeners[kind]) { docListeners[kind] = []; }
     docListeners[kind].push(fn);
 } };
 var kindleStub = { gestures:{} };
-var context = { document:document, byId:function (id) { return elements[id]; }, Math:Math, Date:Date,
+var context = { window:fakeWindow, encodeURIComponent:encodeURIComponent, document:document, byId:function (id) { return elements[id]; }, Math:Math, Date:Date,
     setTimeout:function (fn) { timers.push(fn); return timers.length; },
     sendJsonCmd:function (_, op) { sent.push(op); return true; },
     setError:function (text) {
@@ -67,6 +73,12 @@ scripts.forEach(function (name) {
 assert(domReady, "WAF must register its startup handler");
 domReady();
 function flush() { while (timers.length) { timers.shift()(); } }
+assert.equal(context.pageVersion(), scriptVersion);
+assert.equal(context.reloadIfStale({ version:scriptVersion }), false, "same version keeps the page");
+assert.equal(context.reloadIfStale({}), false, "older daemons without a version keep the page");
+assert.equal(context.reloadIfStale({ version:"9.9.9-new" }), true, "a newer daemon reloads the page");
+assert.equal(replaced.pop(), "file:///var/local/mesquite/kpod/index.html?reload=9.9.9-new");
+assert.equal(context.reloadIfStale({ version:"9.9.9-new" }), false, "reload happens once per version");
 function press(id) { elements[id].listeners.mousedown({ preventDefault:function () {} }); flush(); }
 context.render({ state:"idle", playing:true, playPosition:30, currentId:"one", playlist:[{
     id:"one", title:"Episode", feed:"Feed", duration:60, downloaded:true, playable:true, current:true

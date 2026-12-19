@@ -59,8 +59,40 @@ function sendCmd(op) {
     return false;
 }
 
+/* The `?v=` of this page's own scripts (pkg-build stamps the package version). */
+function pageVersion() {
+    var scripts = document.getElementsByTagName ? document.getElementsByTagName("script") : [];
+    var i;
+    for (i = 0; i < scripts.length; i++) {
+        var m = /core\.js\?v=([^&"]+)/.exec(scripts[i].src || "");
+        if (m) { return m[1]; }
+    }
+    return "";
+}
+
+/*
+ * After an install the daemon restarts with the new version while Mesquite
+ * keeps the old page in memory. Reload once per version; the query string
+ * stops a loop if the files and the daemon ever disagree.
+ */
+function reloadIfStale(data) {
+    var want = data && data.version;
+    var have = pageVersion();
+    if (!want || !have || want === have) { return false; }
+    var marker = "reload=" + encodeURIComponent(want);
+    var href = String(window.location.href || "");
+    if (href.indexOf(marker) >= 0) { return false; }
+    window.location.replace(href.split("?")[0].split("#")[0] + "?" + marker);
+    return true;
+}
+
+function renderStatus(data) {
+    if (reloadIfStale(data)) { return; }
+    render(data);
+}
+
 function fetchStatusJson() {
-    pollStatusJson(render, "status.json missing - is kpodd running? Tap the Home screen icon to reopen the app (it restarts the daemon).");
+    pollStatusJson(renderStatus, "status.json missing - is kpodd running? Tap the Home screen icon to reopen the app (it restarts the daemon).");
 }
 
 /* Page X of `el`'s left edge, summed over offsetParent (no getBoundingClientRect). */
