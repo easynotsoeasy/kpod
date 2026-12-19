@@ -52,7 +52,7 @@ while ((match = scriptTag.exec(markup))) {
 }
 assert.deepEqual(scripts, ["core.js", "views.js", "overlay.js", "script.js"]);
 assert(markup.indexOf("style.css?v=") >= 0, "stylesheet must have a cache version");
-var versions = [], versionTag = /(?:style\.css|core\.js|views\.js|overlay\.js|script\.js)\?v=([0-9.]+)/g;
+var versions = [], versionTag = /(?:style\.css|core\.js|views\.js|overlay\.js|script\.js)\?v=([0-9A-Za-z.-]+)/g;
 while ((match = versionTag.exec(markup))) { versions.push(match[1]); }
 assert.equal(versions.length, 5);
 assert(versions.every(function (v) { return v === versions[0]; }), "all WAF assets must share a version");
@@ -86,6 +86,19 @@ press("btn-fwd15");
 assert.equal(sent.pop().delta, 15);
 press("btn-bt");
 assert.equal(sent.pop().op, "bt_toggle");
+assert.equal(elements["btn-sync"].innerHTML, "Sync");
+press("btn-sync");
+assert.equal(sent.pop().op, "sync_now");
+context.render({ state:"running", phase:"idle", playing:true, playPosition:30, currentId:"one", playlist:[{
+    id:"one", title:"Episode", feed:"Feed", duration:60, downloaded:true, playable:true, current:true
+}], explore:{items:[], total:0, offset:0, limit:5, feed:"", query:""}, feeds:[] });
+assert.equal(elements["btn-sync"].innerHTML, "Sync", "playback alone is not a sync");
+context.render({ state:"running", phase:"syncing", playing:true, playPosition:30, currentId:"one", playlist:[{
+    id:"one", title:"Episode", feed:"Feed", duration:60, downloaded:true, playable:true, current:true
+}], explore:{items:[], total:0, offset:0, limit:5, feed:"", query:""}, feeds:[] });
+assert.equal(elements["btn-sync"].innerHTML, "Syncing\u2026");
+press("btn-sync");
+assert.equal(sent.pop().op, "sync_stop", "tapping during a sync stops it");
 assert.equal(elements["btn-bt"].className, "");
 context.render({ state:"idle", playing:true, playPosition:30, currentId:"one", btConnected:true, btName:"Office speaker", playlist:[{
     id:"one", title:"Episode", feed:"Feed", duration:60, downloaded:true, playable:true, current:true

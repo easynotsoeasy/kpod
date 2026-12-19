@@ -1,12 +1,13 @@
 use super::{
     catalog_mutex, current_config, index_mutex, play_skip, playlist_mutex, publish,
     remember_progress, set_current_id, set_status, status_mutex, write_status_file, PLAYING_JOB,
-    PLAY_STOP, QUEUE_UPDATE_RUNNING, STOP, WORKER_RUNNING,
+    PLAY_STOP, QUEUE_UPDATE_RUNNING, STOP, SYNC_RUNNING, WORKER_RUNNING,
 };
 use std::path::Path;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use kpodd::lock_status;
@@ -93,14 +94,12 @@ fn set_suspend_deferral(seconds: &str) -> bool {
 }
 
 pub(crate) enum Job {
-    /// Fetch OPML feeds, auto-queue latest, download queued files.
+    /// Queue mode: mirror the server queue and download its files.
     Sync,
     /// Re-read OPML + rebuild views; no downloads.
     Refresh,
     /// Stream one episode (then auto-advance) to the audio sink.
     Play(String),
-    /// Download one queued episode.
-    Download(String),
 }
 
 pub(super) fn start_job(job: Job) {
@@ -111,8 +110,99 @@ pub(super) fn start_job(job: Job) {
         });
         return;
     }
-    STOP.store(false, Ordering::SeqCst);
+    if !SYNC_RUNNING.load(Ordering::SeqCst) {
+        STOP.store(false, Ordering::SeqCst);
+    }
     std::thread::spawn(move || run_job(job));
+}
+
+/// Start a sync. In OPML mode it runs on its own low-priority thread so it
+/// can overlap playback; queue mode keeps using the shared worker.
+pub(super) fn start_sync() {
+    if !current_config().queue_url.is_empty() {
+        start_job(Job::Sync);
+        return;
+    }
+    if SYNC_RUNNING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    STOP.store(false, Ordering::SeqCst);
+    std::thread::spawn(|| {
+        sync::lower_thread_priority();
+        run_sync_job();
+        STOP.store(false, Ordering::SeqCst);
+        SYNC_RUNNING.store(false, Ordering::SeqCst);
+        set_status(|s| {
+            s.phase = status::PHASE_DONE.to_string();
+            if s.state != status::STATE_ERROR {
+                s.state = status::STATE_DONE.to_string();
+            }
+            s.finished_at = Some(kpodd::now_epoch());
+        });
+        log_line(Path::new(LOG_PATH), "sync end");
+    });
+}
+
+/// Background single-episode downloads run one at a time.
+static DOWNLOAD_LANE: Mutex<()> = Mutex::new(());
+
+/// Download one queued episode (OPML mode) beside playback and sync.
+pub(super) fn start_download(id: String) {
+    std::thread::spawn(move || {
+        sync::lower_thread_priority();
+        let _lane = DOWNLOAD_LANE.lock().unwrap_or_else(|p| p.into_inner());
+        run_download(&id);
+    });
+}
+
+fn run_download(id: &str) {
+    let on_update = || write_status_file();
+    let log_path = Path::new(LOG_PATH);
+    log_line(log_path, &format!("download: {}", id));
+    let cat = catalog_mutex()
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .clone();
+    if let Err(e) = sync::download_one(
+        index_mutex(),
+        &cat,
+        id,
+        status_mutex(),
+        log_path,
+        &on_update,
+        None,
+    ) {
+        set_status(|s| {
+            s.last_error = Some(e);
+        });
+    }
+    publish();
+}
+
+fn run_sync_job() {
+    let on_update = || write_status_file();
+    let log_path = Path::new(LOG_PATH);
+    log_line(log_path, "sync start");
+    set_status(|s| {
+        s.state = status::STATE_RUNNING.to_string();
+        s.started_at = Some(kpodd::now_epoch());
+    });
+    sync::run_sync(
+        sync::SyncStores {
+            index: index_mutex(),
+            catalog: catalog_mutex(),
+            playlist: playlist_mutex(),
+            status: status_mutex(),
+            log_path,
+        },
+        &current_config(),
+        &STOP,
+        &on_update,
+        &|id| super::prefetch_transcript(id),
+    );
+    if STOP.load(Ordering::SeqCst) {
+        log_line(log_path, "sync stopped by user");
+    }
 }
 
 pub(super) fn start_queue_update() {
@@ -174,29 +264,7 @@ fn run_job(job: Job) {
     let on_update = || write_status_file();
     let log_path = Path::new(LOG_PATH);
     match job {
-        Job::Sync => {
-            log_line(log_path, "sync start");
-            set_status(|s| {
-                s.state = status::STATE_RUNNING.to_string();
-                s.started_at = Some(kpodd::now_epoch());
-            });
-            sync::run_sync(
-                sync::SyncStores {
-                    index: index_mutex(),
-                    catalog: catalog_mutex(),
-                    playlist: playlist_mutex(),
-                    status: status_mutex(),
-                    log_path,
-                },
-                &current_config(),
-                &STOP,
-                &on_update,
-                &|id| super::prefetch_transcript(id),
-            );
-            if STOP.load(Ordering::SeqCst) {
-                log_line(log_path, "sync stopped by user");
-            }
-        }
+        Job::Sync => run_sync_job(),
         Job::Refresh => {
             log_line(log_path, "refresh start");
             sync::run_refresh(
@@ -208,28 +276,6 @@ fn run_job(job: Job) {
                 log_path,
                 &on_update,
             );
-        }
-        Job::Download(id) => {
-            log_line(log_path, &format!("download: {}", id));
-            let cat = catalog_mutex()
-                .lock()
-                .unwrap_or_else(|p| p.into_inner())
-                .clone();
-            match sync::download_one(
-                index_mutex(),
-                &cat,
-                &id,
-                status_mutex(),
-                log_path,
-                &on_update,
-                None,
-            ) {
-                Ok(_) => {}
-                Err(e) => set_status(|s| {
-                    s.last_error = Some(e);
-                }),
-            }
-            publish();
         }
         Job::Play(start_id) => {
             PLAYING_JOB.store(true, Ordering::SeqCst);
@@ -389,9 +435,16 @@ fn run_job(job: Job) {
             PLAYING_JOB.store(false, Ordering::SeqCst);
         }
     }
-    STOP.store(false, Ordering::SeqCst);
+    if !SYNC_RUNNING.load(Ordering::SeqCst) {
+        STOP.store(false, Ordering::SeqCst);
+    }
     WORKER_RUNNING.store(false, Ordering::SeqCst);
+    let sync_beside = SYNC_RUNNING.load(Ordering::SeqCst);
     set_status(|s| {
+        if sync_beside {
+            // The OPML sync thread owns phase and state until it ends.
+            return;
+        }
         s.phase = status::PHASE_DONE.to_string();
         if s.state != status::STATE_ERROR {
             s.state = status::STATE_DONE.to_string();

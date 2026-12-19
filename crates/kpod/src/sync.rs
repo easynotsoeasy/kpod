@@ -42,6 +42,52 @@ pub fn log_line(log_path: &Path, msg: &str) {
     }
 }
 
+/// Files being downloaded right now, keyed by episode file. Sync and playback
+/// can run side by side; the second caller waits instead of writing the same
+/// `.part` file.
+static IN_FLIGHT: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// Holds a file in [`IN_FLIGHT`] until dropped.
+pub struct DownloadClaim(String);
+
+impl Drop for DownloadClaim {
+    fn drop(&mut self) {
+        let mut list = IN_FLIGHT.lock().unwrap_or_else(|p| p.into_inner());
+        list.retain(|f| f != &self.0);
+    }
+}
+
+/// Claim `file`, waiting while another thread downloads it. `None` when
+/// `stop` is set while waiting.
+pub fn claim_download(file: &str, stop: Option<&AtomicBool>) -> Option<DownloadClaim> {
+    loop {
+        {
+            let mut list = IN_FLIGHT.lock().unwrap_or_else(|p| p.into_inner());
+            if !list.iter().any(|f| f == file) {
+                list.push(file.to_string());
+                return Some(DownloadClaim(file.to_string()));
+            }
+        }
+        if stop.is_some_and(|s| s.load(Ordering::SeqCst)) {
+            return None;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(250));
+    }
+}
+
+/// Run the calling thread (and the curl children it spawns, which inherit
+/// both settings) at nice 10 and the lowest best-effort I/O priority, so
+/// background syncs and downloads do not starve the playback thread.
+pub fn lower_thread_priority() {
+    // SAFETY: plain syscalls on the calling thread's own id.
+    unsafe {
+        let tid = libc::syscall(libc::SYS_gettid) as libc::id_t;
+        libc::setpriority(libc::PRIO_PROCESS, tid, 10);
+        // ioprio_set(IOPRIO_WHO_PROCESS, tid, IOPRIO_CLASS_BE << 13 | 7)
+        libc::syscall(libc::SYS_ioprio_set, 1, tid, (2 << 13) | 7);
+    }
+}
+
 /// Load the OPML subscription list (missing/corrupt file → empty).
 fn load_subscriptions(opml_path: &Path) -> Vec<FeedSpec> {
     let Ok(body) = std::fs::read_to_string(opml_path) else {
@@ -398,7 +444,9 @@ pub fn run_sync(
         s.downloaded = 0;
         s.skipped = 0;
         s.failed = 0;
-        s.current.clear();
+        if !s.playing {
+            s.current.clear();
+        }
         s.last_error = None;
     });
 
@@ -667,6 +715,9 @@ pub fn download_one(
     let Some(ep) = catalog.iter().find(|e| e.id == id).cloned() else {
         return Ok(DownloadResult::Missing);
     };
+    let Some(_claim) = claim_download(&ep.file, stop) else {
+        return Err(format!("download of {} cancelled", ep.title));
+    };
     let root = Path::new(EPISODES_ROOT);
     let dest = root.join(&ep.file);
     if dest.exists() {
@@ -776,6 +827,40 @@ mod tests {
         let mut known_size = ep;
         known_size.size = Some(456);
         assert!(!can_reuse_download(&known_size, &old));
+    }
+
+    #[test]
+    fn second_download_claim_waits_for_the_first() {
+        let first = claim_download("feed/wait.mp3", None).expect("claim");
+        let stop = AtomicBool::new(true);
+        assert!(claim_download("feed/wait.mp3", Some(&stop)).is_none());
+        assert!(claim_download("feed/other.mp3", Some(&stop)).is_some());
+        let waiter = std::thread::spawn(|| claim_download("feed/wait.mp3", None).is_some());
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        assert!(!waiter.is_finished(), "second claim must wait");
+        drop(first);
+        assert!(waiter.join().unwrap());
+    }
+
+    #[test]
+    fn lower_thread_priority_sets_nice_on_this_thread_only() {
+        let nice = std::thread::spawn(|| {
+            lower_thread_priority();
+            unsafe {
+                let tid = libc::syscall(libc::SYS_gettid) as libc::id_t;
+                libc::getpriority(libc::PRIO_PROCESS, tid)
+            }
+        })
+        .join()
+        .unwrap();
+        assert!(nice >= 10, "{nice}");
+        let mine = unsafe {
+            libc::getpriority(
+                libc::PRIO_PROCESS,
+                libc::syscall(libc::SYS_gettid) as libc::id_t,
+            )
+        };
+        assert!(mine < 10, "{mine}");
     }
 
     #[test]

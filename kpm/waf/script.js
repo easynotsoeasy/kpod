@@ -250,6 +250,9 @@ document.addEventListener("DOMContentLoaded", function () {
     bindTap(byId("btn-fwd15"), function () {
         sendCmd({ op: "play_seek", delta: 15 });
     });
+    bindTap(byId("btn-sync"), function () {
+        sendCmd({ op: isSyncing(kpodState.lastData) ? "sync_stop" : "sync_now" });
+    });
     bindTap(byId("btn-bt"), function () {
         sendCmd({ op: "bt_toggle" });
     });

@@ -107,6 +107,26 @@ function renderPlayer(data) {
     }
 }
 
+function isSyncing(data) {
+    return !!data && data.phase === "syncing" &&
+        (data.state === "running" || data.state === "stopping");
+}
+
+function renderSync(data) {
+    var btn = byId("btn-sync");
+    if (!btn) {
+        return;
+    }
+    var syncing = isSyncing(data);
+    var label = !syncing ? "Sync" : (data.state === "stopping" ? "Stopping\u2026" : "Syncing\u2026");
+    if (btn.innerHTML !== label) {
+        btn.innerHTML = label;
+    }
+    btn.className = syncing ? "sync on" : "sync";
+    btn.title = syncing ? "Stop sync" : "Sync feeds";
+    btn.setAttribute("aria-label", btn.title);
+}
+
 function renderPager(el, page, pageCount, opPrev, opNext) {
     if (!el) {
         return;
@@ -288,6 +308,7 @@ function render(data) {
     setState(label.charAt(0).toUpperCase() + label.slice(1), cssClass);
 
     renderPlayer(data);
+    renderSync(data);
     renderPlaylist(data);
     renderExplore(data);
     if (!kpodState.compactKnown && typeof data.compact === "boolean") {

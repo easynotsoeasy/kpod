@@ -29,6 +29,8 @@ pub(super) fn spawn_bluetooth() {
 }
 
 static WORKER_RUNNING: AtomicBool = AtomicBool::new(false);
+/// An OPML sync running beside the play worker.
+static SYNC_RUNNING: AtomicBool = AtomicBool::new(false);
 static QUEUE_UPDATE_RUNNING: AtomicBool = AtomicBool::new(false);
 static PLAYING_JOB: AtomicBool = AtomicBool::new(false);
 static STOP: AtomicBool = AtomicBool::new(false);

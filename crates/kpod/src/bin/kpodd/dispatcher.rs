@@ -1,4 +1,4 @@
-use super::worker::{request_play, start_job, start_queue_update, Job};
+use super::worker::{request_play, start_download, start_job, start_queue_update, start_sync, Job};
 use super::{
     catalog_mutex, index_mutex, neighbor_id, persist_playlist_locked, play_skip, playlist_mutex,
     publish, resolve_play_id, set_status, PLAY_STOP, STOP, WORKER_RUNNING,
@@ -26,7 +26,7 @@ pub(crate) fn dispatch(rx: Receiver<Op>) {
         match op {
             Op::SyncNow => {
                 if super::current_config().queue_url.is_empty() {
-                    start_job(Job::Sync);
+                    start_sync();
                 } else {
                     std::thread::spawn(|| {
                         let result = queue::change(
@@ -126,8 +126,8 @@ pub(crate) fn dispatch(rx: Receiver<Op>) {
                     let idx = index_mutex().lock().unwrap_or_else(|p| p.into_inner());
                     idx.iter().any(|e| e.id == id)
                 };
-                if added && !already_on_disk && !WORKER_RUNNING.load(Ordering::SeqCst) {
-                    start_job(Job::Download(id));
+                if added && !already_on_disk {
+                    start_download(id);
                 }
                 log_line(Path::new(LOG_PATH), "playlist add");
             }
