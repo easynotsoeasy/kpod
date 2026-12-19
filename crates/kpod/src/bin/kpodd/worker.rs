@@ -311,6 +311,7 @@ fn run_job(job: Job) {
                     match playback::play_file(
                         &path,
                         start,
+                        &current_config().gst,
                         &PLAY_STOP,
                         status_mutex(),
                         log_path,

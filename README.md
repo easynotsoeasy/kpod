@@ -10,6 +10,10 @@ and a transcript that follows playback, with controls laid out for an e-ink
 screen. It targets a Kindle Oasis 10th generation (`kindlehf`, firmware 5.16.x)
 with [KPM](https://github.com/KindleModding/KPM) installed.
 
+> **Local build.** This fork is versioned `0.6.25-easy.N` and installed by
+> hand on a Paperwhite 12 (firmware 5.20). KPM still records it as 0.6.25,
+> so `kpm upgrade` or `kpm install kpod` would replace it with upstream.
+
 ![kpod feature tour](docs/kpod-demo.gif)
 
 The demo is captured from a real Kindle Oasis. It shows the player and

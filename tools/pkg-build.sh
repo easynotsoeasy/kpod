@@ -24,6 +24,13 @@ if [ -z "$PKG_VERSION" ]; then
     PKG_VERSION=$(python3 -c "import json; print('.'.join(str(v) for v in json.load(open('$KPM_DIR/manifest.json'))['version']))")
 fi
 
+# KPM manifests hold three integers; a local suffix (0.6.25-easy.1) is kept
+# in the cache-busters and the .kpkg name only.
+KPM_VERSION=${PKG_VERSION%%-*}
+case $KPM_VERSION in
+    *[!0-9.]*|*..*|.*|*.) echo "error: bad version $PKG_VERSION" >&2; exit 1 ;;
+esac
+
 export PATH="$XTOOLS:$PATH"
 # Cargo otherwise falls back to the host `cc`, which cannot link ARM objects.
 export CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER="$GCC"
@@ -65,7 +72,7 @@ cp "$KPM_DIR/pkg.env" "$PKG_STAGING/${PKG_ID}/scripts/pkg.env"
 cp "$ROOT/common/waf-base.js" "$PKG_STAGING/waf/waf-base.js"
 cp "$ROOT/common/waf-base.css" "$PKG_STAGING/waf/waf-base.css"
 
-python3 - "$PKG_STAGING/manifest.json" "$KPM_DIR/manifest.json" "$PKG_VERSION" <<'EOF'
+python3 - "$PKG_STAGING/manifest.json" "$KPM_DIR/manifest.json" "$KPM_VERSION" <<'EOF'
 import json, sys
 staging, source, version = sys.argv[1], sys.argv[2], sys.argv[3]
 encoded = [int(part) for part in version.split(".")]
@@ -83,7 +90,7 @@ import re, sys
 for path in sys.argv[1:3]:
     with open(path) as f:
         text = f.read()
-    text, _ = re.subn(r"((?:waf-base\.css|waf-base\.js|style\.css|core\.js|views\.js|overlay\.js|script\.js))(\?v=[0-9.]+)?", r"\1?v=" + sys.argv[3], text)
+    text, _ = re.subn(r"((?:waf-base\.css|waf-base\.js|style\.css|core\.js|views\.js|overlay\.js|script\.js))(\?v=[0-9A-Za-z.-]+)?", r"\1?v=" + sys.argv[3], text)
     with open(path, "w") as f:
         f.write(text)
 EOF
@@ -95,5 +102,6 @@ if [ -z "$KPKG" ]; then
     echo "error: kpm-helper did not produce a .kpkg" >&2
     exit 1
 fi
-cp "$KPKG" "$DIST_DIR/"
-echo "Done. Built $DIST_DIR/$(basename "$KPKG")."
+OUT=$DIST_DIR/${PKG_ID}_${PKG_VERSION}_${PLATFORM}.kpkg
+cp "$KPKG" "$OUT"
+echo "Done. Built $OUT."

@@ -8,37 +8,151 @@
 //! the working on-device equivalent. The WAF controls it via the
 //! `play_start`/`play_stop` ops.
 //!
-//! Pipeline: `gst-launch-0.10 fdsrc ! audio/x-raw-int,rate=..,channels=..,width=16,depth=16,signed=true,endianness=1234 ! mixersink`
-//! (verified live on the device — A2DP `active_state=3` streaming to BT).
+//! Pipeline: `gst-launch-0.10 fdsrc ! audio/x-raw-int,... ! mixersink` on
+//! firmware 5.16, or `gst-launch-1.0 -q fdsrc fd=0 ! audio/x-raw,format=S16LE,...
+//! ! queue ! mixersink` where only 1.0 exists (5.17+). See [`GstVersion`].
 
 use minimp3::{Decoder, Frame};
 use std::io::{Read, Seek, SeekFrom, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use crate::mutate_status;
 use crate::status::Status;
 
+/// Which `gst-launch` the device ships. Firmware 5.16 has 0.10; 5.17+ has
+/// only 1.0. The two take different raw-audio caps.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GstVersion {
+    V010,
+    V10,
+}
+
+impl GstVersion {
+    pub fn binary(self) -> &'static str {
+        match self {
+            GstVersion::V010 => "gst-launch-0.10",
+            GstVersion::V10 => "gst-launch-1.0",
+        }
+    }
+
+    /// Caps for interleaved signed 16-bit little-endian PCM.
+    pub fn caps(self, rate: u32, channels: u16) -> String {
+        match self {
+            GstVersion::V010 => format!(
+                "audio/x-raw-int,rate={},channels={},width=16,depth=16,signed=true,endianness=1234",
+                rate, channels
+            ),
+            GstVersion::V10 => format!(
+                "audio/x-raw,format=S16LE,layout=interleaved,rate={},channels={}",
+                rate, channels
+            ),
+        }
+    }
+
+    /// Pipeline arguments after the binary name; PCM arrives on stdin.
+    pub fn args(self, rate: u32, channels: u16) -> Vec<String> {
+        let caps = self.caps(rate, channels);
+        let parts: &[&str] = match self {
+            GstVersion::V010 => &["fdsrc", "!", "", "!", "mixersink"],
+            GstVersion::V10 => &[
+                "-q",
+                "fdsrc",
+                "fd=0",
+                "!",
+                "",
+                "!",
+                "queue",
+                "!",
+                "mixersink",
+            ],
+        };
+        parts
+            .iter()
+            .map(|p| {
+                if p.is_empty() {
+                    caps.clone()
+                } else {
+                    p.to_string()
+                }
+            })
+            .collect()
+    }
+}
+
+/// Pick a gst-launch from the `gst` config value (`""`/`"auto"`, `"0.10"`,
+/// `"1.0"`) and a predicate saying which binaries exist. A forced version
+/// that is missing falls back to the other one.
+pub fn choose_gst(pref: &str, exists: impl Fn(GstVersion) -> bool) -> Option<GstVersion> {
+    let order = match pref.trim() {
+        "1.0" | "1" => [GstVersion::V10, GstVersion::V010],
+        _ => [GstVersion::V010, GstVersion::V10],
+    };
+    order.into_iter().find(|v| exists(*v))
+}
+
+const GST_DIRS: [&str; 3] = ["/usr/local/bin", "/usr/bin", "/bin"];
+
+fn find_binary(name: &str) -> Option<PathBuf> {
+    let path = std::env::var("PATH").unwrap_or_default();
+    let found = path
+        .split(':')
+        .filter(|d| !d.is_empty())
+        .chain(GST_DIRS)
+        .map(|d| Path::new(d).join(name))
+        .find(|p| p.is_file());
+    found
+}
+
+type GstChoice = Option<(GstVersion, PathBuf)>;
+static GST_CHOICE: Mutex<Option<(String, GstChoice)>> = Mutex::new(None);
+
+/// Detect the sink binary once per `gst` config value and cache it.
+fn detect_gst(pref: &str) -> GstChoice {
+    let mut guard = GST_CHOICE.lock().unwrap_or_else(|p| p.into_inner());
+    if let Some((cached_pref, choice)) = guard.as_ref() {
+        if cached_pref == pref {
+            return choice.clone();
+        }
+    }
+    let choice = choose_gst(pref, |v| find_binary(v.binary()).is_some())
+        .and_then(|v| find_binary(v.binary()).map(|p| (v, p)));
+    *guard = Some((pref.to_string(), choice.clone()));
+    choice
+}
+
+/// PID of the running sink child, 0 when none. Cleared before it is reaped,
+/// so a stale PID is never signalled after reuse.
+static GST_PID: AtomicI32 = AtomicI32::new(0);
+
 /// Spawn the device's GStreamer pipeline consuming raw s16le PCM from stdin.
-fn spawn_sink(rate: u32, channels: u16) -> Result<Child, String> {
-    let caps = format!(
-        "audio/x-raw-int,rate={},channels={},width=16,depth=16,signed=true,endianness=1234",
-        rate, channels
-    );
-    Command::new("gst-launch-0.10")
-        .args(["fdsrc", "!", &caps, "!", "mixersink"])
+fn spawn_sink(pref: &str, rate: u32, channels: u16) -> Result<(Child, GstVersion), String> {
+    let Some((version, bin)) = detect_gst(pref) else {
+        return Err(format!("no gst-launch found: {}", gst_hint()));
+    };
+    let child = Command::new(&bin)
+        .args(version.args(rate, channels))
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|e| format!("could not start gst-launch-0.10 ({}): {}", e, gst_hint()))
+        .map_err(|e| format!("could not start {} ({}): {}", bin.display(), e, gst_hint()))?;
+    GST_PID.store(child.id() as i32, Ordering::SeqCst);
+    Ok((child, version))
+}
+
+/// Forget the child's PID, then reap it.
+fn reap_sink(child: &mut Child) {
+    GST_PID.store(0, Ordering::SeqCst);
+    drop(child.stdin.take());
+    let _ = child.wait();
 }
 
 fn gst_hint() -> &'static str {
-    "playback needs the device's GStreamer; install a package that ships gst-launch-0.10"
+    "playback needs the device's GStreamer: gst-launch-0.10 (firmware 5.16) or gst-launch-1.0 (5.17+) with mixersink"
 }
 
 fn frame_bytes(f: &Frame) -> &[u8] {
@@ -251,6 +365,7 @@ const MPEG25_RATE: [u32; 3] = [11025, 12000, 8000];
 pub fn play_file(
     path: &Path,
     start_secs: u64,
+    gst_pref: &str,
     stop: &AtomicBool,
     status: &Mutex<Status>,
     log_path: &Path,
@@ -288,7 +403,7 @@ pub fn play_file(
         frames_played
     };
 
-    let mut child = spawn_sink(rate as u32, channels as u16)?;
+    let (mut child, gst) = spawn_sink(gst_pref, rate as u32, channels as u16)?;
     // A broken pipe at stream end is normal: the sink closes its stdin once
     // it has rendered everything (EOS). Anything else is a real error.
     let mut write_frame = |f: &Frame| -> Result<(), String> {
@@ -347,8 +462,7 @@ pub fn play_file(
                         } else if e.contains("end of stream") {
                             end = PlayEnd::Finished;
                         } else {
-                            drop(child.stdin.take());
-                            let _ = child.wait();
+                            reap_sink(&mut child);
                             return Err(e);
                         }
                         break;
@@ -372,20 +486,18 @@ pub fn play_file(
                 break;
             }
             Err(e) => {
-                drop(child.stdin.take());
-                let _ = child.wait();
+                reap_sink(&mut child);
                 return Err(format!("decode error: {:?}", e));
             }
         }
     }
 
-    // A seek must discard buffered audio from the old position.
-    if matches!(end, PlayEnd::Seek(_)) {
+    // A seek or stop must discard buffered audio; a finished file drains.
+    if !matches!(end, PlayEnd::Finished) {
         let _ = child.kill();
     }
     // Close stdin (EOS for the sink) and reap the child.
-    drop(child.stdin.take());
-    let _ = child.wait();
+    reap_sink(&mut child);
 
     if !matches!(end, PlayEnd::Seek(_)) {
         mutate_status(status, on_update, |s| {
@@ -396,7 +508,7 @@ pub fn play_file(
         crate::sync::log_line(
             log_path,
             &format!(
-                "playback {}: {} ({}s of {}Hz/{}ch)",
+                "playback {}: {} ({}s of {}Hz/{}ch, {})",
                 if matches!(end, PlayEnd::Stopped) {
                     "stopped"
                 } else {
@@ -405,17 +517,30 @@ pub fn play_file(
                 path.display(),
                 frames_played / rate as u64,
                 rate,
-                channels
+                channels,
+                gst.binary()
             ),
         );
     }
     Ok(end)
 }
 
-/// Kill any running gst-launch playback child (used by `play_stop`).
+/// `pkill -f` pattern matching either sink pipeline.
+pub const GST_PKILL_PATTERN: &str = r"gst-launch-(0\.10|1\.0) .*fdsrc";
+
+/// Kill the running sink child (used by `play_stop`). Falls back to
+/// `pkill` only when no child is tracked, e.g. one left by a crashed daemon.
 pub fn kill_gst() {
+    let pid = GST_PID.load(Ordering::SeqCst);
+    if pid > 0 {
+        // SAFETY: plain kill(2); the PID is ours and not yet reaped.
+        unsafe {
+            libc::kill(pid, libc::SIGTERM);
+        }
+        return;
+    }
     let _ = Command::new("pkill")
-        .args(["-f", "gst-launch-0.10 fdsrc"])
+        .args(["-f", GST_PKILL_PATTERN])
         .output();
 }
 
@@ -428,6 +553,54 @@ pub fn request_stop(stop: &AtomicBool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gst_010_caps_and_args() {
+        let v = GstVersion::V010;
+        assert_eq!(
+            v.caps(44100, 2),
+            "audio/x-raw-int,rate=44100,channels=2,width=16,depth=16,signed=true,endianness=1234"
+        );
+        assert_eq!(
+            v.args(22050, 1),
+            [
+                "fdsrc",
+                "!",
+                "audio/x-raw-int,rate=22050,channels=1,width=16,depth=16,signed=true,endianness=1234",
+                "!",
+                "mixersink"
+            ]
+        );
+        assert_eq!(v.binary(), "gst-launch-0.10");
+    }
+
+    #[test]
+    fn gst_10_caps_and_args() {
+        let v = GstVersion::V10;
+        assert_eq!(
+            v.caps(48000, 2),
+            "audio/x-raw,format=S16LE,layout=interleaved,rate=48000,channels=2"
+        );
+        assert_eq!(
+            v.args(44100, 2).join(" "),
+            "-q fdsrc fd=0 ! audio/x-raw,format=S16LE,layout=interleaved,rate=44100,channels=2 ! queue ! mixersink"
+        );
+        assert_eq!(v.binary(), "gst-launch-1.0");
+    }
+
+    #[test]
+    fn gst_selection_prefers_010_then_falls_back() {
+        let both = |_: GstVersion| true;
+        let only10 = |v: GstVersion| v == GstVersion::V10;
+        let only010 = |v: GstVersion| v == GstVersion::V010;
+        assert_eq!(choose_gst("", both), Some(GstVersion::V010));
+        assert_eq!(choose_gst("auto", both), Some(GstVersion::V010));
+        assert_eq!(choose_gst("", only10), Some(GstVersion::V10));
+        assert_eq!(choose_gst("1.0", both), Some(GstVersion::V10));
+        assert_eq!(choose_gst("1.0", only010), Some(GstVersion::V010));
+        assert_eq!(choose_gst("0.10", only10), Some(GstVersion::V10));
+        assert_eq!(choose_gst("", |_| false), None);
+    }
 
     #[test]
     fn frame_bytes_length_matches() {
