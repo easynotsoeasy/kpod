@@ -94,17 +94,15 @@ pub fn choose_gst(pref: &str, exists: impl Fn(GstVersion) -> bool) -> Option<Gst
     order.into_iter().find(|v| exists(*v))
 }
 
+/// The only places a sink binary is looked up, so the stop fallback can
+/// match exact paths.
 const GST_DIRS: [&str; 3] = ["/usr/local/bin", "/usr/bin", "/bin"];
 
 fn find_binary(name: &str) -> Option<PathBuf> {
-    let path = std::env::var("PATH").unwrap_or_default();
-    let found = path
-        .split(':')
-        .filter(|d| !d.is_empty())
-        .chain(GST_DIRS)
+    GST_DIRS
+        .iter()
         .map(|d| Path::new(d).join(name))
-        .find(|p| p.is_file());
-    found
+        .find(|p| p.is_file())
 }
 
 type GstChoice = Option<(GstVersion, PathBuf)>;
@@ -525,11 +523,28 @@ pub fn play_file(
     Ok(end)
 }
 
-/// `pkill -f` pattern matching either sink pipeline.
-pub const GST_PKILL_PATTERN: &str = r"gst-launch-(0\.10|1\.0) .*fdsrc";
+/// True for the NUL-separated `/proc/<pid>/cmdline` of a sink this module
+/// spawns: `argv[0]` is exactly `<GST_DIRS entry>/gst-launch-{0.10,1.0}`,
+/// an argument is `fdsrc`, and the last one is `mixersink`.
+pub fn is_sink_cmdline(cmdline: &[u8]) -> bool {
+    let args: Vec<&[u8]> = cmdline
+        .split(|b| *b == 0)
+        .filter(|a| !a.is_empty())
+        .collect();
+    let Some(argv0) = args.first() else {
+        return false;
+    };
+    let known = GST_DIRS.iter().any(|d| {
+        [GstVersion::V010, GstVersion::V10]
+            .iter()
+            .any(|v| *argv0 == format!("{}/{}", d, v.binary()).as_bytes())
+    });
+    known && args.iter().any(|a| *a == b"fdsrc") && args.last().is_some_and(|a| *a == b"mixersink")
+}
 
-/// Kill the running sink child (used by `play_stop`). Falls back to
-/// `pkill` only when no child is tracked, e.g. one left by a crashed daemon.
+/// Kill the running sink child (used by `play_stop`). When no child is
+/// tracked, e.g. one left by a crashed daemon, scan `/proc` for processes
+/// matching [`is_sink_cmdline`] only.
 pub fn kill_gst() {
     let pid = GST_PID.load(Ordering::SeqCst);
     if pid > 0 {
@@ -539,9 +554,25 @@ pub fn kill_gst() {
         }
         return;
     }
-    let _ = Command::new("pkill")
-        .args(["-f", GST_PKILL_PATTERN])
-        .output();
+    let Ok(entries) = std::fs::read_dir("/proc") else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let Some(pid) = entry
+            .file_name()
+            .to_str()
+            .and_then(|n| n.parse::<i32>().ok())
+        else {
+            continue;
+        };
+        let cmdline = std::fs::read(entry.path().join("cmdline")).unwrap_or_default();
+        if is_sink_cmdline(&cmdline) {
+            // SAFETY: plain kill(2) on a process matching the sink command.
+            unsafe {
+                libc::kill(pid, libc::SIGTERM);
+            }
+        }
+    }
 }
 
 /// Convenience: stop playback by flipping the shared flag and killing the sink.
@@ -600,6 +631,63 @@ mod tests {
         assert_eq!(choose_gst("1.0", only010), Some(GstVersion::V010));
         assert_eq!(choose_gst("0.10", only10), Some(GstVersion::V10));
         assert_eq!(choose_gst("", |_| false), None);
+    }
+
+    #[test]
+    fn stop_fallback_matches_only_our_sink_commands() {
+        let cmd = |args: &[&str]| args.join("\0").into_bytes();
+        let with = |bin: &str, v: GstVersion| {
+            let mut args = vec![bin.to_string()];
+            args.extend(v.args(44100, 2));
+            args.join("\0").into_bytes()
+        };
+        assert!(is_sink_cmdline(&with(
+            "/usr/bin/gst-launch-1.0",
+            GstVersion::V10
+        )));
+        assert!(is_sink_cmdline(&with(
+            "/usr/local/bin/gst-launch-0.10",
+            GstVersion::V010
+        )));
+        // A shell or ssh command that merely mentions the pipeline.
+        assert!(!is_sink_cmdline(&cmd(&[
+            "sh",
+            "-c",
+            "/usr/bin/gst-launch-1.0 -q fdsrc fd=0 ! mixersink"
+        ])));
+        assert!(!is_sink_cmdline(&cmd(&[
+            "/bin/sh",
+            "/usr/local/bin/gst-launch-0.10",
+            "fdsrc",
+            "!",
+            "mixersink"
+        ])));
+        // Relative names, other dirs, other pipelines.
+        assert!(!is_sink_cmdline(&cmd(&[
+            "gst-launch-1.0",
+            "fdsrc",
+            "!",
+            "mixersink"
+        ])));
+        assert!(!is_sink_cmdline(&cmd(&[
+            "/tmp/gst-launch-1.0",
+            "fdsrc",
+            "!",
+            "mixersink"
+        ])));
+        assert!(!is_sink_cmdline(&cmd(&[
+            "/usr/bin/gst-launch-1.0",
+            "audiotestsrc",
+            "!",
+            "mixersink"
+        ])));
+        assert!(!is_sink_cmdline(&cmd(&[
+            "/usr/bin/gst-launch-1.0",
+            "fdsrc",
+            "!",
+            "fakesink"
+        ])));
+        assert!(!is_sink_cmdline(b""));
     }
 
     #[test]
