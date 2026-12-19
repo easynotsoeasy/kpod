@@ -1,5 +1,5 @@
-//! The sync engine. In OPML mode it refreshes local feed catalogs and queues
-//! each feed's newest episode. In server queue mode it mirrors the prepared
+//! The sync engine. In OPML mode it refreshes local feed catalogs and, with
+//! `autoQueueLatest`, queues each feed's newest episode. In server queue mode it mirrors the prepared
 //! feed and downloads its episodes. Both modes keep the on-disk index in sync.
 //! Single-threaded; the stop flag is checked before every download and a set
 //! flag flips the status to `stopping` and aborts cleanly (no `.part` files
@@ -545,16 +545,9 @@ pub fn run_sync(
     persist_catalog(&catalog_entries, log_path);
 
     let auto_added = {
-        let latest = catalog::latest_per_feed(&catalog_entries);
         let mut pl = playlist.lock().unwrap_or_else(|p| p.into_inner());
-        let ids = if cfg.queue_url.is_empty() {
-            pl.auto_queue_latest(&latest, cfg.max_episodes)
-        } else if feeds.iter().any(|f| f.last_sync_at.is_some()) {
-            pl.mirror_prepared(queue_ids, &catalog_entries);
-            Vec::new()
-        } else {
-            Vec::new()
-        };
+        let synced = feeds.iter().any(|f| f.last_sync_at.is_some());
+        let ids = update_queue_after_sync(&mut pl, &catalog_entries, cfg, synced, queue_ids);
         persist_playlist(&pl, log_path);
         ids
     };
@@ -583,6 +576,29 @@ pub fn run_sync(
     let cat = snapshot_catalog(catalog);
     let pl = snapshot_playlist(playlist);
     publish_views(status, on_update, &feeds, &cat, &pl, &entries);
+}
+
+/// Apply a finished sync to the play queue. OPML mode queues each feed's
+/// newest episode only when `autoQueueLatest` is on; queue mode mirrors the
+/// server feed. Returns the ids newly queued.
+fn update_queue_after_sync(
+    pl: &mut Playlist,
+    catalog_entries: &[CatalogEpisode],
+    cfg: &Config,
+    synced: bool,
+    queue_ids: Vec<String>,
+) -> Vec<String> {
+    if cfg.queue_url.is_empty() {
+        if !cfg.auto_queue_latest {
+            return Vec::new();
+        }
+        let latest = catalog::latest_per_feed(catalog_entries);
+        return pl.auto_queue_latest(&latest, cfg.max_episodes);
+    }
+    if synced {
+        pl.mirror_prepared(queue_ids, catalog_entries);
+    }
+    Vec::new()
 }
 
 /// Keep the server queue and its downloads current while the playback worker is busy.
@@ -827,6 +843,48 @@ mod tests {
         let mut known_size = ep;
         known_size.size = Some(456);
         assert!(!can_reuse_download(&known_size, &old));
+    }
+
+    fn catalog_ep(id: &str, feed_id: &str, pub_date: u64) -> CatalogEpisode {
+        CatalogEpisode {
+            id: id.into(),
+            feed_id: feed_id.into(),
+            feed: feed_id.into(),
+            title: id.into(),
+            url: format!("https://x/{id}.mp3"),
+            file: format!("{feed_id}/{id}.mp3"),
+            content_type: "audio/mpeg".into(),
+            size: None,
+            duration: None,
+            pub_date: Some(pub_date),
+            transcript_url: None,
+            transcript_type: None,
+        }
+    }
+
+    #[test]
+    fn sync_without_auto_queue_leaves_the_playlist_alone() {
+        let catalog = vec![
+            catalog_ep("a1", "A", 10),
+            catalog_ep("a2", "A", 20),
+            catalog_ep("b1", "B", 15),
+        ];
+        let mut pl = Playlist::default();
+        pl.add("a1");
+        let before = pl.clone();
+        let cfg = Config {
+            auto_queue_latest: false,
+            ..Config::default()
+        };
+        let added = update_queue_after_sync(&mut pl, &catalog, &cfg, true, Vec::new());
+        assert!(added.is_empty());
+        assert_eq!(pl, before, "manual-only sync must not touch the queue");
+
+        let cfg = Config::default();
+        assert!(cfg.auto_queue_latest);
+        let added = update_queue_after_sync(&mut pl, &catalog, &cfg, true, Vec::new());
+        assert_eq!(added.len(), 2, "{added:?}");
+        assert!(pl.contains("a2") && pl.contains("b1"));
     }
 
     #[test]

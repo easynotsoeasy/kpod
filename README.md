@@ -115,6 +115,15 @@ Episodes**; see [submitted podcast episodes](tools/kpod-transcript/README.md#sub
 The publisher also hosts the personal queue API and private RSS feed; see its
 [queue setup](tools/kpod-transcript/README.md#prepared-playing-queue).
 
+## Settings
+
+`/mnt/us/kpod/var/config.json` also accepts:
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `autoQueueLatest` | `true` | OPML sync queues each show's newest episode. `false` leaves Up next to you; sync still refreshes Explore and downloads what is queued. |
+| `gst` | `""` | Audio sink. Empty tries `gst-launch-0.10`, then `gst-launch-1.0`. `"1.0"` prefers 1.0. |
+
 ## Storage and upgrades
 
 Subscriptions, config, the catalog, and the queue live in `/mnt/us/kpod/var/`.

@@ -3,12 +3,17 @@
 //! `maxEpisodes` caps auto-queue and how many downloaded files are kept
 //! outside the play queue. `compact` is the player chrome. `transcriptApi`
 //! is the optional transcript service; empty disables it. `gst` picks the
-//! gst-launch version (empty = auto). A missing or
+//! gst-launch version (empty = auto). `autoQueueLatest` (default true) lets
+//! an OPML sync queue each feed's newest episode. A missing or
 //! corrupt file loads defaults. `save` writes a temp file and renames it.
 
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::Path;
+
+fn default_true() -> bool {
+    true
+}
 
 /// Default global episode cap (newest N across all feeds).
 pub fn default_max_episodes() -> u64 {
@@ -37,6 +42,10 @@ pub struct Config {
     /// `"0.10"` prefers that one.
     #[serde(default)]
     pub gst: String,
+    /// OPML mode: sync queues each feed's newest episode. False leaves the
+    /// play queue to the user.
+    #[serde(default = "default_true")]
+    pub auto_queue_latest: bool,
 }
 
 impl Default for Config {
@@ -48,6 +57,7 @@ impl Default for Config {
             queue_url: String::new(),
             queue_token: String::new(),
             gst: String::new(),
+            auto_queue_latest: true,
         }
     }
 }
@@ -106,6 +116,7 @@ mod tests {
             queue_url: String::new(),
             queue_token: String::new(),
             gst: "1.0".into(),
+            auto_queue_latest: false,
         };
         save(&path, &cfg).expect("save");
         assert_eq!(load(&path), cfg);
@@ -113,9 +124,14 @@ mod tests {
         let text = fs::read_to_string(&path).unwrap();
         assert!(text.contains("\"maxEpisodes\": 7"), "{}", text);
         assert!(text.contains("\"compact\": true"), "{}", text);
+        assert!(text.contains("\"autoQueueLatest\": false"), "{}", text);
         // Unknown keys are tolerated.
         fs::write(&path, "{\"maxEpisodes\": 3, \"future\": true}").unwrap();
         assert_eq!(load(&path).max_episodes, 3);
+        assert!(
+            load(&path).auto_queue_latest,
+            "missing key keeps auto-queue on"
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 }
