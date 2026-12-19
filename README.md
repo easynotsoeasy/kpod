@@ -10,9 +10,26 @@ and a transcript that follows playback, with controls laid out for an e-ink
 screen. It targets a Kindle Oasis 10th generation (`kindlehf`, firmware 5.16.x)
 with [KPM](https://github.com/KindleModding/KPM) installed.
 
-> **Local build.** This fork is versioned `0.6.25-easy.N` and installed by
-> hand on a Paperwhite 12 (firmware 5.20). KPM still records it as 0.6.25,
-> so `kpm upgrade` or `kpm install kpod` would replace it with upstream.
+## This fork
+
+This fork targets firmware 5.17+ (`kindlehf`, with `gst-launch-1.0`) and is
+used on a Paperwhite 12 with firmware 5.20. It adds:
+- a Sync button and manual-only queueing
+- seeking and a sleep timer
+- earbud play/pause
+- episode details with chapters, including approximate chapters from YouTube
+- cover art
+
+See the [changelog](#changelog-this-fork).
+
+| | | | |
+| --- | --- | --- | --- |
+| <img src="docs/screenshots/player.png" width="200" alt="Player"> | <img src="docs/screenshots/up-next.png" width="200" alt="Up next"> | <img src="docs/screenshots/details-youtube.png" width="200" alt="Details with YouTube chapters"> | <img src="docs/screenshots/sleep.png" width="200" alt="Sleep timer"> |
+| Player with cover art and chapter line | Up next with episode art | Details: chapters from YouTube (≈) | Sleep timer, incl. end of chapter |
+
+> **Local build.** Versions are `0.6.25-easy.N`, installed by hand. KPM still
+> records it as 0.6.25, so `kpm upgrade` or `kpm install kpod` would replace
+> it with upstream.
 
 ![kpod feature tour](docs/kpod-demo.gif)
 
@@ -237,6 +254,19 @@ records a tour of the installed player and encodes `dist/demo/kpod-demo.mp4`.
 The README tour is `docs/kpod-demo.gif`, copied from that render. The Kindle
 SSH host is `kindle`; override it with `KINDLE_E2E_HOST`. The tour does not
 sync, play, or edit the queue. See [docs/e2e.md](docs/e2e.md).
+
+## Changelog (this fork)
+
+| Version | Change |
+| --- | --- |
+| easy.1 | Falls back to `gst-launch-1.0`; Sync button with sync beside playback; `autoQueueLatest` |
+| easy.2–4 | Tap-to-seek bar and minute seek row; page reloads after an upgrade |
+| easy.5–6 | Sleep timer with fade and rewind; it keeps running through pause |
+| easy.7 | Earbud play/pause and pause on Bluetooth disconnect |
+| easy.8–10 | Details overlay with show notes and chapters; player chapter line; end-of-chapter sleep |
+| easy.11–12 | Cover art in the player, rows, and Details |
+| easy.13 | Approximate chapters from mapped YouTube channels (`youtubeChapters`) |
+| easy.14 | Removed the `debugSleep` test option |
 
 ## License
 
