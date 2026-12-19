@@ -338,6 +338,7 @@ pub(crate) fn dispatch(rx: Receiver<Op>) {
                 }
             }
             Op::PlaySeek { delta } => seek_by(delta),
+            Op::PlaySeekTo { position } => seek_to(position),
             Op::BtToggle => super::bluetooth::toggle(),
             Op::UiSet { compact } => {
                 let mut cfg = config::load(Path::new(CONFIG_PATH));
@@ -357,28 +358,31 @@ pub(crate) fn dispatch(rx: Receiver<Op>) {
     }
 }
 
+/// Position, duration, and playing flag of the current episode.
+fn play_state() -> (u64, u64, bool) {
+    let status = super::status_mutex();
+    let st = kpodd::lock_status(status);
+    let dur = st
+        .playlist
+        .iter()
+        .find(|item| item.id == st.current_id)
+        .and_then(|item| item.duration)
+        .unwrap_or(0);
+    (st.play_position, dur, st.playing)
+}
+
 fn seek_by(delta: i64) {
-    let (pos, dur, playing) = {
-        let status = super::status_mutex();
-        let st = kpodd::lock_status(&status);
-        let dur = st
-            .playlist
-            .iter()
-            .find(|item| item.id == st.current_id)
-            .and_then(|item| item.duration)
-            .unwrap_or(0);
-        (st.play_position as i64, dur, st.playing)
-    };
-    let mut target = pos + delta;
-    if target < 0 {
-        target = 0;
-    }
-    if dur > 0 && target > dur as i64 {
-        target = dur as i64;
-    }
-    let target = target as u64;
+    let (pos, _, _) = play_state();
+    seek_to(pos as i64 + delta);
+}
+
+/// Move to an absolute second (clamped to the episode); a playing episode
+/// reopens there, a paused one remembers it.
+fn seek_to(position: i64) {
+    let (_, dur, playing) = play_state();
+    let target = playback::clamp_seek(position, dur);
     if playing {
-        kpodd::playback::request_seek(target);
+        playback::request_seek(target);
     }
     set_status(|s| {
         s.play_position = target;

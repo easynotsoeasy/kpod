@@ -68,6 +68,9 @@ played time next to the episode length.
 | Control | Action |
 | --- | --- |
 | Rewind / forward | Skip 15 seconds |
+| −10m / −5m / +5m / +10m | Skip by minutes |
+| Progress bar | Tap to jump to that point |
+| Sync | Refresh feeds and download Up next; tap again to stop |
 | Play | Play or pause the current episode |
 | Bluetooth | Connect the paired speaker, or disconnect it |
 | Up next | The play queue |

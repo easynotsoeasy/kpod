@@ -63,6 +63,25 @@ function fetchStatusJson() {
     pollStatusJson(render, "status.json missing - is kpodd running? Tap the Home screen icon to reopen the app (it restarts the daemon).");
 }
 
+/* Page X of `el`'s left edge, summed over offsetParent (no getBoundingClientRect). */
+function docLeft(el) {
+    var x = 0;
+    while (el) {
+        x += el.offsetLeft || 0;
+        el = el.offsetParent;
+    }
+    return x;
+}
+
+/* Page X of a mouse event. */
+function eventPageX(ev) {
+    if (typeof ev.pageX === "number") {
+        return ev.pageX;
+    }
+    var scroll = (document.body && document.body.scrollLeft) || 0;
+    return (ev.clientX || 0) + scroll;
+}
+
 function flashThen(el, fn) {
     if (!el) {
         fn();

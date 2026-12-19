@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <title>kpod</title>
-<link rel="stylesheet" type="text/css" href="waf-base.css?v=0.6.25-easy.1">
-<link rel="stylesheet" type="text/css" href="style.css?v=0.6.25-easy.1">
+<link rel="stylesheet" type="text/css" href="waf-base.css?v=0.6.25-easy.2">
+<link rel="stylesheet" type="text/css" href="style.css?v=0.6.25-easy.2">
 </head>
 <body>
 <div class="page">
@@ -14,7 +14,7 @@
             <div class="player-meta">
                 <span id="np-meta" class="np-meta">&nbsp;</span>
             </div>
-            <div class="bar"><div id="bar-fill" class="bar-fill"></div></div>
+            <div id="bar-hit" class="bar-hit" title="Tap to seek"><div class="bar"><div id="bar-fill" class="bar-fill"></div></div></div>
             <div id="np-time" class="np-time">&nbsp;</div>
             <div class="transport">
                 <div class="transport-left">
@@ -30,6 +30,10 @@
                 </div>
             </div>
             <div class="action-row">
+                <button id="btn-m10" type="button" data-seek="-600" title="Back 10 minutes" aria-label="Back 10 minutes">-10m</button>
+                <button id="btn-m5" type="button" data-seek="-300" title="Back 5 minutes" aria-label="Back 5 minutes">-5m</button>
+                <button id="btn-p5" type="button" data-seek="300" title="Forward 5 minutes" aria-label="Forward 5 minutes">+5m</button>
+                <button id="btn-p10" type="button" data-seek="600" title="Forward 10 minutes" aria-label="Forward 10 minutes">+10m</button>
                 <button id="btn-sync" type="button" class="sync" title="Sync feeds" aria-label="Sync feeds">Sync</button>
             </div>
             <div id="error" class="error"></div>
@@ -62,10 +66,10 @@
     <div id="overlay-body"></div>
 </div>
 
-<script type="text/javascript" src="waf-base.js?v=0.6.25-easy.1"></script>
-<script type="text/javascript" src="core.js?v=0.6.25-easy.1"></script>
-<script type="text/javascript" src="views.js?v=0.6.25-easy.1"></script>
-<script type="text/javascript" src="overlay.js?v=0.6.25-easy.1"></script>
-<script type="text/javascript" src="script.js?v=0.6.25-easy.1"></script>
+<script type="text/javascript" src="waf-base.js?v=0.6.25-easy.2"></script>
+<script type="text/javascript" src="core.js?v=0.6.25-easy.2"></script>
+<script type="text/javascript" src="views.js?v=0.6.25-easy.2"></script>
+<script type="text/javascript" src="overlay.js?v=0.6.25-easy.2"></script>
+<script type="text/javascript" src="script.js?v=0.6.25-easy.2"></script>
 </body>
 </html>

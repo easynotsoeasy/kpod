@@ -174,6 +174,17 @@ fn pace_output(started: Instant, samples_written: u64, rate: u32, stop: &AtomicB
     }
 }
 
+/// Clamp a seek target to `[0, duration]`; an unknown duration (0) only
+/// clamps at zero.
+pub fn clamp_seek(target: i64, duration: u64) -> u64 {
+    let target = target.max(0) as u64;
+    if duration > 0 {
+        target.min(duration)
+    } else {
+        target
+    }
+}
+
 /// How a `play_file` call ended. `Seek` means reopen the same file at that second.
 pub enum PlayEnd {
     Finished,
@@ -688,6 +699,17 @@ mod tests {
             "fakesink"
         ])));
         assert!(!is_sink_cmdline(b""));
+    }
+
+    #[test]
+    fn seek_targets_clamp_to_the_episode() {
+        assert_eq!(clamp_seek(-30, 600), 0);
+        assert_eq!(clamp_seek(0, 600), 0);
+        assert_eq!(clamp_seek(300, 600), 300);
+        assert_eq!(clamp_seek(600, 600), 600);
+        assert_eq!(clamp_seek(9000, 600), 600);
+        assert_eq!(clamp_seek(9000, 0), 9000, "unknown duration");
+        assert_eq!(clamp_seek(-1, 0), 0);
     }
 
     #[test]

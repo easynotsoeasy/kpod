@@ -43,6 +43,11 @@ pub enum Op {
         #[serde(default)]
         delta: i64,
     },
+    /// Jump playback to `position` seconds, clamped to the episode.
+    PlaySeekTo {
+        #[serde(default)]
+        position: i64,
+    },
     /// Connect the paired Bluetooth speaker, or disconnect it if it is already up.
     BtToggle,
     /// Remember compact or full player chrome.
@@ -90,6 +95,10 @@ mod tests {
         assert!(matches!(
             serde_json::from_str::<Op>(r#"{"op":"play_seek","delta":-15}"#).unwrap(),
             Op::PlaySeek { delta: -15 }
+        ));
+        assert!(matches!(
+            serde_json::from_str::<Op>(r#"{"op":"play_seek_to","position":754}"#).unwrap(),
+            Op::PlaySeekTo { position: 754 }
         ));
         assert!(matches!(
             serde_json::from_str::<Op>(r#"{"op":"ui_set","compact":true}"#).unwrap(),

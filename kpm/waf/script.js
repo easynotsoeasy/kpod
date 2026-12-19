@@ -250,6 +250,30 @@ document.addEventListener("DOMContentLoaded", function () {
     bindTap(byId("btn-fwd15"), function () {
         sendCmd({ op: "play_seek", delta: 15 });
     });
+    function bindSeek(id) {
+        var el = byId(id);
+        bindTap(el, function () {
+            sendCmd({ op: "play_seek", delta: Number(el.getAttribute("data-seek")) });
+        });
+    }
+    bindSeek("btn-m10");
+    bindSeek("btn-m5");
+    bindSeek("btn-p5");
+    bindSeek("btn-p10");
+    byId("bar-hit").addEventListener("mousedown", function (ev) {
+        if (ev && ev.preventDefault) { ev.preventDefault(); }
+        var data = kpodState.lastData;
+        var item = data ? currentItem(data) : null;
+        var dur = item && item.duration ? item.duration : 0;
+        var hit = byId("bar-hit");
+        var width = hit.offsetWidth || 0;
+        if (!dur || width <= 0) { return; }
+        var frac = (eventPageX(ev) - docLeft(hit)) / width;
+        if (frac < 0) { frac = 0; }
+        if (frac > 1) { frac = 1; }
+        byId("bar-fill").style.width = Math.floor(frac * 100) + "%";
+        sendCmd({ op: "play_seek_to", position: Math.floor(frac * dur) });
+    });
     bindTap(byId("btn-sync"), function () {
         sendCmd({ op: isSyncing(kpodState.lastData) ? "sync_stop" : "sync_now" });
     });
