@@ -108,9 +108,6 @@ function openSleepPicker() {
     var html = '<div class="sleep-choices">';
     var minutes = [15, 30, 45, 60, 90];
     var i;
-    if (sl.debug) {
-        html += sleepChoice("data-sleep-minutes", 1, "1 min (test)", sl.mode === "timer" && sl.minutes === 1);
-    }
     for (i = 0; i < minutes.length; i++) {
         html += sleepChoice("data-sleep-minutes", minutes[i], minutes[i] + " min",
             sl.mode === "timer" && sl.minutes === minutes[i]);

@@ -193,7 +193,6 @@ The publisher also hosts the personal queue API and private RSS feed; see its
 | `autoQueueLatest` | `true` | OPML sync queues each show's newest episode. `false` leaves Up next to you; sync still refreshes Explore and downloads what is queued. |
 | `gst` | `""` | Audio sink. Empty tries `gst-launch-0.10`, then `gst-launch-1.0`. `"1.0"` prefers 1.0. |
 | `rewindOnResume` | `30` | Seconds to step back when the sleep timer stops playback. |
-| `debugSleep` | `false` | Adds a 1-minute choice to the sleep picker, for testing. |
 | `headsetControls` | `true` | Earbud play/pause buttons control kpod. |
 | `pauseOnDisconnect` | `true` | Pause when the Bluetooth audio link drops. |
 | `debugLog` | `false` | Log extra detail, such as ignored earbud commands. |

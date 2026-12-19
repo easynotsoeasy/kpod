@@ -63,9 +63,6 @@ pub struct SleepView {
     pub minutes: u64,
     /// Chapter end, seconds into the episode.
     pub chapter_end: Option<u64>,
-    /// Show the short test option in the picker (`debugSleep` config).
-    #[serde(default)]
-    pub debug: bool,
 }
 
 /// End (ms) of the chapter containing `pos_ms`; the episode end after the
@@ -178,11 +175,8 @@ impl SleepTimer {
         matches!(self.mode, Some(SleepMode::EndOfEpisode))
     }
 
-    pub fn view(&self, debug: bool) -> SleepView {
-        let mut view = SleepView {
-            debug,
-            ..SleepView::default()
-        };
+    pub fn view(&self) -> SleepView {
+        let mut view = SleepView::default();
         match &self.mode {
             None => {}
             Some(SleepMode::Timer {
@@ -258,10 +252,10 @@ mod tests {
     fn timer_keeps_counting_through_a_pause() {
         let mut t = SleepTimer::default();
         t.set_minutes(30, T0);
-        let deadline = t.view(false).deadline;
+        let deadline = t.view().deadline;
         // Paused from minute 5 to minute 20: no ticks, nothing cancels it.
         assert!(!t.expire(T0 + 20 * 60_000), "still running after the pause");
-        assert_eq!(t.view(false).deadline, deadline, "pause does not move it");
+        assert_eq!(t.view().deadline, deadline, "pause does not move it");
         // Resumed: the fade starts 10 s before the original deadline.
         assert_eq!(t.tick(T0 + 20 * 60_000, 0), Tick::PLAY);
         assert!(t.tick(T0 + 30 * 60_000 - FADE_MS / 2, 0).gain < 1.0);
@@ -274,7 +268,7 @@ mod tests {
         t.set_minutes(1, T0);
         assert!(t.expire(T0 + 61_000));
         assert_eq!(
-            t.view(false),
+            t.view(),
             SleepView::default(),
             "button goes back to Sleep"
         );
@@ -301,7 +295,7 @@ mod tests {
         assert!(t.stops_at_episode_end());
         t.cancel();
         assert!(!t.stops_at_episode_end());
-        assert_eq!(t.view(false).mode, "");
+        assert_eq!(t.view().mode, "");
     }
 
     #[test]
@@ -309,7 +303,7 @@ mod tests {
         let mut t = SleepTimer::default();
         let starts = vec![0, 300, 900];
         t.set_end_of_chapter(starts, 1200, 400_000).unwrap();
-        assert_eq!(t.view(false).chapter_end, Some(900));
+        assert_eq!(t.view().chapter_end, Some(900));
         assert_eq!(t.tick(T0, 800_000).gain, 1.0);
         let fading = t.tick(T0, 895_000);
         assert!(fading.gain < 1.0 && !fading.stop);
@@ -321,7 +315,7 @@ mod tests {
         let mut t = SleepTimer::default();
         t.set_end_of_chapter(vec![0, 300, 900], 1200, 1_000_000)
             .unwrap();
-        assert_eq!(t.view(false).chapter_end, Some(1200));
+        assert_eq!(t.view().chapter_end, Some(1200));
         assert!(t.tick(T0, 1_200_000).stop);
     }
 
@@ -330,15 +324,15 @@ mod tests {
         let mut t = SleepTimer::default();
         t.set_end_of_chapter(vec![0, 300, 900], 1200, 10_000)
             .unwrap();
-        assert_eq!(t.view(false).chapter_end, Some(300));
+        assert_eq!(t.view().chapter_end, Some(300));
         t.on_seek(950_000);
-        assert_eq!(t.view(false).chapter_end, Some(1200));
+        assert_eq!(t.view().chapter_end, Some(1200));
         assert!(
             !t.tick(T0, 950_000).stop,
             "seeking past the old end does not stop at once"
         );
         t.on_seek(100_000);
-        assert_eq!(t.view(false).chapter_end, Some(300));
+        assert_eq!(t.view().chapter_end, Some(300));
     }
 
     #[test]
@@ -352,11 +346,10 @@ mod tests {
     fn view_reports_deadline_in_seconds() {
         let mut t = SleepTimer::default();
         t.set_minutes(30, T0 + 500);
-        let v = t.view(true);
+        let v = t.view();
         assert_eq!(v.mode, "timer");
         assert_eq!(v.minutes, 30);
         assert_eq!(v.deadline, Some((T0 + 500 + 30 * 60_000).div_ceil(1000)));
-        assert!(v.debug);
     }
 
     #[test]

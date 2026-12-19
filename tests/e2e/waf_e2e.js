@@ -143,7 +143,7 @@ var sleepBase = { state:"idle", playing:true, playPosition:30, currentId:"one", 
     id:"one", title:"Episode", feed:"Feed", duration:60, downloaded:true, playable:true, current:true
 }], explore:{items:[], total:0, offset:0, limit:5, feed:"", query:""}, feeds:[] };
 function withSleep(sl) { var d = JSON.parse(JSON.stringify(sleepBase)); d.sleep = sl; return d; }
-context.render(withSleep({ mode:"", deadline:null, minutes:0, debug:false }));
+context.render(withSleep({ mode:"", deadline:null, minutes:0 }));
 assert(/Sleep<?/.test(elements["btn-sleep"].innerHTML) && !/\dm/.test(elements["btn-sleep"].innerHTML));
 assert.equal(elements["btn-sleep"].className, "sleep");
 assert.equal(context.sleepLabel(withSleep({ mode:"timer", deadline:1000 + 23 * 60 - 5 }), 1000 * 1000), "Sleep 23m");
@@ -154,23 +154,23 @@ pausedTimer.playing = false; pausedTimer.state = "idle";
 assert.equal(context.sleepLabel(pausedTimer, new Date().getTime()), "Sleep 10m", "countdown shows while paused");
 assert.equal(context.sleepLabel(withSleep({ mode:"episode" }), 0), "Sleep: end");
 var soon = Math.floor(Date.now() / 1000) + 23 * 60;
-context.render(withSleep({ mode:"timer", deadline:soon, minutes:30, debug:false }));
+context.render(withSleep({ mode:"timer", deadline:soon, minutes:30 }));
 assert(/Sleep 23m/.test(elements["btn-sleep"].innerHTML), elements["btn-sleep"].innerHTML);
 assert.equal(elements["btn-sleep"].className, "sleep on");
 press("btn-sleep");
 assert.equal(context.kpodState.overlayKind, "sleep");
 var pickerHtml = elements["overlay-body"].innerHTML;
 assert(/15 min/.test(pickerHtml) && /90 min/.test(pickerHtml) && /End of episode/.test(pickerHtml) && /Off/.test(pickerHtml));
-assert(!/1 min \(test\)/.test(pickerHtml), "test option is hidden without debugSleep");
+assert(!/1 min/.test(pickerHtml), "no 1-minute test option");
 assert(!/End of chapter/.test(pickerHtml), "no chapter option without chapters");
 assert(/selected" data-sleep-minutes="30"/.test(pickerHtml), "current choice is marked");
 overlayTap({ "data-sleep-minutes":"45" });
 var op = sent.pop();
 assert.equal(op.op, "sleep_set"); assert.equal(op.minutes, 45);
 assert.equal(context.kpodState.overlayKind, "", "choosing closes the picker");
-context.render(withSleep({ mode:"", debug:true }));
+context.render(withSleep({ mode:"" }));
 press("btn-sleep");
-assert(/1 min \(test\)/.test(elements["overlay-body"].innerHTML), "debugSleep shows the test option");
+assert(!/1 min/.test(elements["overlay-body"].innerHTML), "there is no 1-minute test option");
 overlayTap({ "data-sleep-mode":"episode" });
 op = sent.pop(); assert.equal(op.op, "sleep_set"); assert.equal(op.mode, "episode");
 var withChapters = withSleep({ mode:"" }); withChapters.chapters = [{ start:0, title:"Intro" }];

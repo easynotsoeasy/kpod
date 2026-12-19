@@ -64,7 +64,7 @@ fn now_ms() -> u64 {
 
 /// Copy the sleep timer into status.json.
 fn publish_sleep() {
-    let view = sleep_timer().view(current_config().debug_sleep);
+    let view = sleep_timer().view();
     set_status(|s| s.sleep = view);
 }
 

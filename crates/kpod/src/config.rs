@@ -54,9 +54,6 @@ pub struct Config {
     /// Seconds to step back when the sleep timer stops playback.
     #[serde(default = "default_rewind")]
     pub rewind_on_resume: u64,
-    /// Adds a 1-minute choice to the sleep picker, for testing.
-    #[serde(default)]
-    pub debug_sleep: bool,
     /// Earbud play/pause controls playback.
     #[serde(default = "default_true")]
     pub headset_controls: bool,
@@ -86,7 +83,6 @@ impl Default for Config {
             gst: String::new(),
             auto_queue_latest: true,
             rewind_on_resume: default_rewind(),
-            debug_sleep: false,
             headset_controls: true,
             pause_on_disconnect: true,
             debug_log: false,
@@ -152,7 +148,6 @@ mod tests {
             gst: "1.0".into(),
             auto_queue_latest: false,
             rewind_on_resume: 45,
-            debug_sleep: false,
             headset_controls: false,
             pause_on_disconnect: false,
             debug_log: true,
